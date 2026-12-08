@@ -626,7 +626,7 @@ fun SettingsScreen() {
                 Spacer(Modifier.height(16.dp))
                 Text("Colors", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                 Spacer(Modifier.height(8.dp))
-                ConnectedGroup(listOf("Tally", "Material You"), Store.palette, { Store.setPalette(it) })
+                ConnectedGroup(listOf("Tally", "Material You"), Store.palette, { Store.applyPalette(it) })
             }
             SectionLabel("Exams")
             Panel(color = cs.surfaceContainerLow) {
