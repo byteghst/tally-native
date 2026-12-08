@@ -74,7 +74,7 @@ object Store {
         settings.edit().putInt("theme", v).apply()
     }
 
-    fun setPalette(v: Int) {
+    fun applyPalette(v: Int) {
         palette = v
         settings.edit().putInt("palette", v).apply()
     }
