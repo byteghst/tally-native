@@ -1,0 +1,13 @@
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+.kotlin/
+*.keystore
+*.jks
+*.p12
+build.log
+errors.md
+# Fonts are downloaded by CI (see .github/workflows/build.yml) and by scripts/fetch-fonts.sh
+app/src/main/res/font/*.ttf
