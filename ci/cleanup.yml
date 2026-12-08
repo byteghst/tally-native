@@ -1,0 +1,53 @@
+name: Cleanup old runs and releases
+
+# Runs after every build, weekly, and by hand from the Actions tab.
+# Keeps: the newest N `build-<number>` releases (default 5), the `build-error` release, and the newest
+# M finished workflow runs (default 10). Never touches runs that are still in progress.
+
+on:
+  workflow_run:
+    workflows: ['Build APK']
+    types: [completed]
+  schedule:
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      keep_releases:
+        description: 'How many of the newest build releases to keep'
+        default: '5'
+      keep_runs:
+        description: 'How many of the newest finished runs to keep'
+        default: '10'
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      KEEP_RELEASES: ${{ github.event.inputs.keep_releases || '5' }}
+      KEEP_RUNS: ${{ github.event.inputs.keep_runs || '10' }}
+    steps:
+      - name: Delete old build releases and their tags
+        run: |
+          gh release list -R "$REPO" --limit 300 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | test("^build-[0-9]+$"))] | sort_by(.createdAt) | reverse | .['"$KEEP_RELEASES"':] | .[].tagName' |
+          while read -r tag; do
+            gh release delete "$tag" --cleanup-tag -y -R "$REPO" || true
+          done
+
+      - name: Delete old workflow runs
+        run: |
+          gh run list -R "$REPO" --limit 1000 --json databaseId,status \
+            --jq '[.[] | select(.status == "completed")] | .['"$KEEP_RUNS"':] | .[].databaseId' |
+          while read -r id; do
+            gh run delete "$id" -R "$REPO" || true
+          done
