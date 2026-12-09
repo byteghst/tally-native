@@ -1,0 +1,256 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package dev.byteghst.tally
+
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.app.AlarmManager
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.*
+import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Asks for the notification permission once, right after the first sign-in (Android 13+). */
+@Composable
+fun AskNotificationPermission() {
+    val ctx = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val flags = ctx.getSharedPreferences("tally_flags", 0)
+            if (!flags.getBoolean("asked_notif", false) && !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
+                flags.edit().putBoolean("asked_notif", true).apply()
+                launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}
+
+private val OFFSETS = listOf(1440 to "1 day", 180 to "3 hours", 60 to "1 hour", 30 to "30 min", 10 to "10 min")
+
+@Composable
+private fun OffsetChips(selected: List<Int>, onChange: (List<Int>) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OFFSETS.forEach { (m, label) ->
+            val on = m in selected
+            FilterChip(
+                selected = on,
+                onClick = { onChange(if (on) selected - m else selected + m) },
+                label = { Text(label) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(label: String, ok: Boolean, detail: String, action: String? = null, onAction: () -> Unit = {}) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(10.dp).background(if (ok) cs.tertiary else cs.error, androidx.compose.foundation.shape.CircleShape)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        if (action != null) TextButton(onClick = onAction) { Text(action) }
+    }
+}
+
+@Composable
+fun SettingsHub() {
+    val nav = LocalNav.current
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val uri = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    var tick by remember { mutableStateOf(0) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+
+    // Re-read the system state while this screen is open, so it updates right after the user comes back from system settings.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1200)
+            tick++
+        }
+    }
+    val notifOn = remember(tick) { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+    val batteryOk = remember(tick) { ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }
+    val exactOk = remember(tick) {
+        if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() else true
+    }
+
+    ScreenFrame(title = "Settings", subtitle = Store.email) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SectionLabel("Notifications")
+            Panel(color = cs.surfaceContainerLow) {
+                StatusRow(
+                    "Notifications", notifOn,
+                    if (notifOn) "Allowed" else "Blocked. Reminders cannot show until you allow them.",
+                    if (notifOn) null else "Allow"
+                ) {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        permLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    ctx.startActivity(
+                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+                StatusRow(
+                    "Exact alarms", exactOk,
+                    if (exactOk) "Reminders fire on the exact minute" else "Reminders may be late. Allow exact alarms.",
+                    if (exactOk) null else "Allow"
+                ) {
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        ctx.startActivity(
+                            Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }
+                StatusRow(
+                    "Battery restriction", batteryOk,
+                    if (batteryOk) "Tally is not restricted, so push arrives instantly" else "Android may delay messages to save battery. Turn this off for Tally.",
+                    if (batteryOk) null else "Fix"
+                ) {
+                    ctx.startActivity(
+                        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+                StatusRow(
+                    "Push (Firebase)", Push.status == "Ready",
+                    when (Push.status) {
+                        "Ready" -> "This phone is registered for instant push"
+                        "Not configured" -> "Not set up yet. On-device reminders still work."
+                        "" -> "Starting"
+                        else -> Push.status
+                    }
+                )
+            }
+            SectionLabel("Remind me before exams")
+            Panel(color = cs.surfaceContainerLow) {
+                OffsetChips(NotifPrefs.exam) { NotifPrefs.updateExam(it) }
+            }
+            SectionLabel("Remind me before deadlines")
+            Panel(color = cs.surfaceContainerLow) {
+                OffsetChips(NotifPrefs.deadline) { NotifPrefs.updateDeadline(it) }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Deadlines without a time count as 9:00 AM.",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
+                )
+            }
+            Panel(color = cs.surfaceContainerLow) {
+                Text("Test", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Spacer(Modifier.height(10.dp))
+                ExpressiveButton("Notify me now", { Notifier.test(ctx, null) }, kind = BtnKind.Tonal)
+                Spacer(Modifier.height(10.dp))
+                ExpressiveButton(
+                    if (testing) "Sending" else "Send a test push",
+                    {
+                        testing = true
+                        testResult = null
+                        scope.launch {
+                            testResult = Push.testRemote()
+                            testing = false
+                        }
+                    },
+                    kind = BtnKind.Tonal, enabled = !testing
+                )
+                testResult?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                }
+            }
+
+            SectionLabel("Appearance")
+            Panel(color = cs.surfaceContainerLow) {
+                Text("Theme", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Spacer(Modifier.height(8.dp))
+                ConnectedGroup(listOf("System", "Light", "Dark"), Store.themeMode, { Store.setTheme(it) })
+                Spacer(Modifier.height(16.dp))
+                Text("Colors", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Spacer(Modifier.height(8.dp))
+                ConnectedGroup(listOf("Tally", "Material You"), Store.palette, { Store.applyPalette(it) })
+            }
+            SectionLabel("Exams")
+            Panel(color = cs.surfaceContainerLow) {
+                Text("Scoring templates", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text("Reusable marks and negative marking per exam type.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                ExpressiveButton("Manage templates", { nav.push(Route.Configs) }, kind = BtnKind.Tonal)
+                Spacer(Modifier.height(10.dp))
+                ExpressiveButton("Deadlines", { nav.push(Route.Deadlines) }, kind = BtnKind.Tonal)
+            }
+            SectionLabel("Data")
+            Panel(color = cs.surfaceContainerLow) {
+                Text(
+                    when {
+                        Store.pending > 0 -> "${Store.pending} change(s) waiting to sync"
+                        Store.offline -> "Offline, showing saved data"
+                        else -> "Everything is synced"
+                    },
+                    style = MaterialTheme.typography.titleMedium, color = cs.onSurface
+                )
+                Spacer(Modifier.height(12.dp))
+                ExpressiveButton(if (Store.loading) "Syncing" else "Sync now", { Store.sync() }, kind = BtnKind.Tonal, enabled = !Store.loading)
+            }
+            SectionLabel("App")
+            Panel(color = cs.surfaceContainerLow) {
+                Text("Build ${BuildConfig.BUILD_NUMBER}", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                val u = Store.update
+                Text(
+                    if (u != null) "Build ${u.build} is available" else "Updates come from GitHub Releases",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                if (u != null) {
+                    ExpressiveButton("Download build ${u.build}", { uri.openUri(u.url) })
+                    Spacer(Modifier.height(10.dp))
+                }
+                ExpressiveButton(
+                    if (Store.checkingUpdate) "Checking" else "Check for updates",
+                    { Store.checkUpdate() }, kind = BtnKind.Tonal, enabled = !Store.checkingUpdate
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            ExpressiveButton("Sign out", { confirm = true }, Modifier.fillMaxWidth(), kind = BtnKind.Danger)
+        }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Sign out?") },
+            text = { Text("Saved data on this device is cleared. Your account data stays in the cloud.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    nav.stack.clear()
+                    Store.signOut()
+                }) { Text("Sign out") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
+        )
+    }
+}

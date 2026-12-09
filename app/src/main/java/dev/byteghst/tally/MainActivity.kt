@@ -106,6 +106,7 @@ private fun Main() {
     val nav = LocalNav.current
     val cs = MaterialTheme.colorScheme
     BackHandler(enabled = nav.stack.isNotEmpty()) { nav.pop() }
+    AskNotificationPermission()
     Box(Modifier.fillMaxSize()) {
         Shell()
         val entry = Entry(nav.stack.lastOrNull(), nav.stack.size)
@@ -191,7 +192,7 @@ private fun Shell() {
                     1 -> ExamsScreen()
                     2 -> CalendarScreen()
                     3 -> InsightsScreen()
-                    else -> SettingsScreen()
+                    else -> SettingsHub()
                 }
             }
         }
