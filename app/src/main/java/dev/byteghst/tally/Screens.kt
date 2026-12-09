@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -231,6 +230,7 @@ fun HomeScreen() {
                     }
                 }
             }
+            item { PrayerCard() }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatTile(exams.size.toDouble(), "Exams", cs.secondaryContainer, cs.onSecondaryContainer, Modifier.weight(1f))
@@ -600,91 +600,5 @@ fun InsightsScreen() {
                 }
             }
         }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Settings
-// ---------------------------------------------------------------------------
-
-@Composable
-fun SettingsScreen() {
-    val nav = LocalNav.current
-    val cs = MaterialTheme.colorScheme
-    val uri = LocalUriHandler.current
-    var confirm by remember { mutableStateOf(false) }
-    ScreenFrame(title = "Settings", subtitle = Store.email) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SectionLabel("Appearance")
-            Panel(color = cs.surfaceContainerLow) {
-                Text("Theme", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                Spacer(Modifier.height(8.dp))
-                ConnectedGroup(listOf("System", "Light", "Dark"), Store.themeMode, { Store.setTheme(it) })
-                Spacer(Modifier.height(16.dp))
-                Text("Colors", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                Spacer(Modifier.height(8.dp))
-                ConnectedGroup(listOf("Tally", "Material You"), Store.palette, { Store.applyPalette(it) })
-            }
-            SectionLabel("Exams")
-            Panel(color = cs.surfaceContainerLow) {
-                Text("Scoring templates", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                Text("Reusable marks and negative marking per exam type.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                Spacer(Modifier.height(12.dp))
-                ExpressiveButton("Manage templates", { nav.push(Route.Configs) }, kind = BtnKind.Tonal)
-                Spacer(Modifier.height(10.dp))
-                ExpressiveButton("Deadlines", { nav.push(Route.Deadlines) }, kind = BtnKind.Tonal)
-            }
-            SectionLabel("Data")
-            Panel(color = cs.surfaceContainerLow) {
-                Text(
-                    when {
-                        Store.pending > 0 -> "${Store.pending} change(s) waiting to sync"
-                        Store.offline -> "Offline, showing saved data"
-                        else -> "Everything is synced"
-                    },
-                    style = MaterialTheme.typography.titleMedium, color = cs.onSurface
-                )
-                Spacer(Modifier.height(12.dp))
-                ExpressiveButton(if (Store.loading) "Syncing" else "Sync now", { Store.sync() }, kind = BtnKind.Tonal, enabled = !Store.loading)
-            }
-            SectionLabel("App")
-            Panel(color = cs.surfaceContainerLow) {
-                Text("Build ${BuildConfig.BUILD_NUMBER}", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                val u = Store.update
-                Text(
-                    if (u != null) "Build ${u.build} is available" else "Updates come from GitHub Releases",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                if (u != null) {
-                    ExpressiveButton("Download build ${u.build}", { uri.openUri(u.url) })
-                    Spacer(Modifier.height(10.dp))
-                }
-                ExpressiveButton(
-                    if (Store.checkingUpdate) "Checking" else "Check for updates",
-                    { Store.checkUpdate() }, kind = BtnKind.Tonal, enabled = !Store.checkingUpdate
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            ExpressiveButton("Sign out", { confirm = true }, Modifier.fillMaxWidth(), kind = BtnKind.Danger)
-        }
-    }
-    if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text("Sign out?") },
-            text = { Text("Saved data on this device is cleared. Your account data stays in the cloud.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirm = false
-                    nav.stack.clear()
-                    Store.signOut()
-                }) { Text("Sign out") }
-            },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
-        )
     }
 }

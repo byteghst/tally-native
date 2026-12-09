@@ -48,6 +48,8 @@ import kotlin.coroutines.resume
 object Notifier {
     const val CH_REMINDERS = "tally_reminders"
     const val CH_QUOTES = "tally_quotes"
+    const val CH_PRAYER = "tally_prayer"
+    const val CH_PROHIBITED = "tally_prohibited"
 
     fun ensureChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -63,7 +65,23 @@ object Notifier {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(true)
         }
-        nm.createNotificationChannels(listOf(reminders, quotes))
+        val prayer = NotificationChannel(CH_PRAYER, "Prayer times", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "When a prayer time begins and before it runs out"
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 250, 150, 250)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(true)
+        }
+        val prohibited = NotificationChannel(CH_PROHIBITED, "Prohibited prayer times", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "A red alert when a time begins in which no prayer may be offered"
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 400, 200, 400)
+            enableLights(true)
+            lightColor = 0xFFE53935.toInt()
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(true)
+        }
+        nm.createNotificationChannels(listOf(reminders, quotes, prayer, prohibited))
     }
 
     /** True the first time a key is seen (remembered for two days): the alarm and the push show only one notification. */
@@ -120,9 +138,20 @@ object Notifier {
         }
     }
 
-    fun reminder(ctx: Context, kind: String, ref: String, title: String, startsAt: Long, fireAt: Long) {
+    /**
+     * [kind] is "exam", "deadline", or one of the prayer kinds ("prayer", "prayer-end", "prohibited"), whose [body]
+     * is written when the alarm is planned and whose [ref] is "yyyy-mm-dd:prayer". The alarm and the push both
+     * come through here, and [firstTime] lets only the first one show.
+     */
+    fun reminder(ctx: Context, kind: String, ref: String, title: String, startsAt: Long, fireAt: Long, body: String? = null) {
         if (Api.session == null) return // signed out: never show someone else's data
+        if (kind == "prayer-end" && Store.isPrayed(ref)) return // already prayed: no "time is running out"
         if (!firstTime(ctx, "$kind:$ref:${fireAt / 60_000}")) return
+        if (body != null) {
+            val channel = if (kind == "prohibited") CH_PROHIBITED else CH_PRAYER
+            post(ctx, channel, "$kind:$ref", title, body)
+            return
+        }
         val mins = Math.round((startsAt - System.currentTimeMillis()) / 60_000.0).toInt()
         val at = Instant.ofEpochMilli(startsAt).atZone(ZoneId.systemDefault()).toLocalTime()
             .format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH))
@@ -188,9 +217,12 @@ object NotifPrefs {
 
 object Reminders {
     private const val ACTION = "dev.byteghst.tally.REMIND"
-    private const val MAX_ALARMS = 200
+    private const val MAX_ALARMS = 300
 
-    private class Item(val code: Int, val fireMs: Long, val kind: String, val id: String, val title: String, val startMs: Long)
+    private class Item(
+        val code: Int, val fireMs: Long, val kind: String, val id: String, val title: String, val startMs: Long,
+        val body: String? = null
+    )
 
     private fun pending(ctx: Context, code: Int, extras: Intent?): PendingIntent {
         val i = (extras ?: Intent()).setClass(ctx, ReminderReceiver::class.java)
@@ -198,7 +230,7 @@ object Reminders {
         return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    fun sync(ctx: Context, exams: List<Exam>, deadlines: List<Deadline>) {
+    fun sync(ctx: Context, exams: List<Exam>, deadlines: List<Deadline>, prayerDays: Map<String, Set<String>>) {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val p = ctx.getSharedPreferences("tally_alarms", Context.MODE_PRIVATE)
         for (c in p.getStringSet("codes", emptySet()).orEmpty()) {
@@ -225,12 +257,16 @@ object Reminders {
                 }.getOrNull()
                 add("deadline", d.id, d.title, anchor, NotifPrefs.deadline)
             }
+            // Prayer times are calculated on the phone, so the next 7 days are planned ahead and topped up on every change or app start.
+            for (pp in PrayerPlan.plan(now, PrayerPrefs.city, PrayerPrefs.remindStart, PrayerPrefs.remindEnding, PrayerPrefs.remindProhibited, prayerDays)) {
+                items.add(Item("prayer:${pp.kind}:${pp.ref}".hashCode(), pp.fireMs, pp.kind, pp.ref, pp.title, pp.startMs, pp.body))
+            }
         }
         items.sortBy { it.fireMs }
         val codes = HashSet<String>()
         for (item in items.take(MAX_ALARMS)) {
             val x = Intent().putExtra("kind", item.kind).putExtra("ref", item.id).putExtra("title", item.title)
-                .putExtra("startsAt", item.startMs).putExtra("fireAt", item.fireMs)
+                .putExtra("startsAt", item.startMs).putExtra("fireAt", item.fireMs).putExtra("body", item.body)
             val pi = pending(ctx, item.code, x)
             try {
                 if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
@@ -251,7 +287,7 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         val kind = i.getStringExtra("kind") ?: return
         val ref = i.getStringExtra("ref") ?: return
-        Notifier.reminder(ctx, kind, ref, i.getStringExtra("title").orEmpty(), i.getLongExtra("startsAt", 0L), i.getLongExtra("fireAt", 0L))
+        Notifier.reminder(ctx, kind, ref, i.getStringExtra("title").orEmpty(), i.getLongExtra("startsAt", 0L), i.getLongExtra("fireAt", 0L), i.getStringExtra("body"))
     }
 }
 

@@ -36,6 +36,7 @@ sealed interface Route {
     data object Configs : Route
     data class ConfigEdit(val id: String?) : Route
     data object Deadlines : Route
+    data object PrayerTimes : Route
     data class DeadlineEdit(val id: String?) : Route
 }
 
@@ -137,6 +138,7 @@ private fun Main() {
                         Route.Configs -> ConfigsScreen()
                         is Route.ConfigEdit -> ConfigEditScreen(r.id)
                         Route.Deadlines -> DeadlinesScreen()
+                        Route.PrayerTimes -> PrayerScreen()
                         is Route.DeadlineEdit -> DeadlineEditScreen(r.id)
                     }
                 }

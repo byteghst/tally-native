@@ -12,6 +12,9 @@ class TallyApp : Application() {
         val deadlines: List<Deadline>,
         val examOffsets: List<Int>,
         val deadlineOffsets: List<Int>,
+        val prayerDays: Map<String, Set<String>>,
+        val prayerCity: String,
+        val prayerFlags: Int,
         val signedIn: Boolean
     )
 
@@ -20,16 +23,20 @@ class TallyApp : Application() {
         Notifier.ensureChannels(this)
         NotifPrefs.init(this)
         Push.init(this)
+        PrayerPrefs.init(this)
         Store.init(this)
 
         // Whenever data, reminder choices or the account change, the on-device alarms are rebuilt.
         // This also runs after a reboot, because the boot receiver starts this process.
         Store.scope.launch {
             snapshotFlow {
-                Snap(Store.exams, Store.deadlines, NotifPrefs.exam, NotifPrefs.deadline, Store.signedIn)
+                Snap(
+                    Store.exams, Store.deadlines, NotifPrefs.exam, NotifPrefs.deadline,
+                    Store.prayerDays, PrayerPrefs.city, PrayerPrefs.flags, Store.signedIn
+                )
             }.collectLatest { s ->
                 delay(400)
-                Reminders.sync(this@TallyApp, s.exams, s.deadlines)
+                Reminders.sync(this@TallyApp, s.exams, s.deadlines, s.prayerDays)
             }
         }
 

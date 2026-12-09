@@ -54,6 +54,19 @@ private fun OffsetChips(selected: List<Int>, onChange: (List<Int>) -> Unit) {
 }
 
 @Composable
+private fun SwitchRow(label: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
 private fun StatusRow(label: String, ok: Boolean, detail: String, action: String? = null, onAction: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -160,6 +173,19 @@ fun SettingsHub() {
                     "Deadlines without a time count as 9:00 AM.",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
                 )
+            }
+            SectionLabel("Prayer reminders")
+            Panel(color = cs.surfaceContainerLow) {
+                SwitchRow("When a prayer begins", "A notification as each prayer time starts", PrayerPrefs.remindStart) { PrayerPrefs.updateStart(it) }
+                SwitchRow("${PrayerPlan.ENDING_WARNING_MIN} minutes before it ends", "Skipped for a prayer you have already ticked", PrayerPrefs.remindEnding) { PrayerPrefs.updateEnding(it) }
+                SwitchRow("Prohibited times", "A red alert when a time begins in which no prayer may be offered", PrayerPrefs.remindProhibited) { PrayerPrefs.updateProhibited(it) }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Times for ${PrayerPrefs.city}, worked out on this phone. Planned a week ahead and topped up whenever you open Tally.",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                ExpressiveButton("Open prayer times", { nav.push(Route.PrayerTimes) }, kind = BtnKind.Tonal)
             }
             Panel(color = cs.surfaceContainerLow) {
                 Text("Test", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)

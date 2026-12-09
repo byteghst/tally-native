@@ -27,12 +27,34 @@ finish features end to end. Builds happen in GitHub Actions; read failures from 
 
 ## Status
 
-Build 5 compiled and published. Done: auth, exams CRUD + scoring, templates, deadlines, calendar, insights chart,
-settings, offline outbox, update check.
+Done: auth, exams CRUD + scoring, templates, deadlines, calendar, insights chart, settings hub, offline outbox, update
+check, exam/deadline reminders (`Notif.kt`), and the prayer feature (below).
 
-Not ported yet from the web app: prayer times/tracker, daily-quote push (FCM + edge function), monthly PDF report,
-share cards, exam reminders/notifications, import of old data. The schema for quotes, push tokens and the prayer log
-already exists in the new Supabase project (`czcjtylbazknesypsjhy`).
+Not ported yet from the web app: daily-quote push (FCM + edge function), monthly PDF report, share cards, import of
+old data.
+
+### Prayer feature (latest change)
+
+- **Times are calculated on the phone** in `PrayerCalc.kt` (pure Kotlin, no Android imports). It is a port of the
+  `adhan` package the web app uses and was checked against the real package: identical to the millisecond on 246
+  day/district samples. Same set-up as the web app (`src/lib/prayer/times.ts`): Karachi method (Fajr/Isha 18 degrees,
+  built-in +1 min on Dhuhr), Hanafi Asr, minute rounding, then Islamic Foundation Bangladesh rules (+3 min on Fajr,
+  Dhuhr and Maghrib; prohibited: 24 min after sunrise, 6 min before Dhuhr, 24 min before sunset). Default district Dhaka;
+  the 64 districts are the web app's list. Everything is calculated in `Asia/Dhaka` (`PrayerZone`), not the device zone.
+- **Tracker**: `Store.prayerDays` (date to prayer ids), `Store.togglePrayer`, cache file `prayer_log.json`, pulled by
+  `refreshAll` (last 60 days, `PRAYER_HISTORY_DAYS`). Offline writes use the outbox: `upsert` (body has `user_id`,
+  `prayed_on`, `prayer`) and `delete` (filter `prayed_on=eq.<date>&prayer=eq.<id>`) on table `prayer_log`. Between
+  midnight and Fajr the running Isha belongs to the previous date.
+- **UI** (`Prayer.kt`): `PrayerCard` on Home (live countdown, next/active prayer, five tick circles), `PrayerScreen`
+  (`Route.PrayerTimes`: hero, prohibited-time alert, today list, 7-day grid, prohibited times, district picker).
+  `PrayerPrefs` (SharedPreferences `tally_prayer`) holds the district and the three reminder switches.
+- **Reminders**: `PrayerPlan.plan` schedules 7 days ahead; `Reminders.sync` adds them to the normal alarm set (cap raised
+  to 300) and `Notifier.reminder` (new optional `body`) dedupes them. Kinds: `prayer` (starts), `prayer-end` (10 min
+  left, skipped if already ticked), `prohibited`. New channels `tally_prayer` and `tally_prohibited`. Toggles live in
+  `SettingsHub`. Alarms are re-planned on every data/pref change and app start, so the window only stays full if the app
+  is opened at least once a week.
+- Removed the dead `SettingsScreen()` from `Screens.kt` (replaced by `SettingsHub`).
+- Not done: prayer widget on the lock screen, tapping a prayer notification does not deep-link to the prayer screen.
 
 ## Rules
 

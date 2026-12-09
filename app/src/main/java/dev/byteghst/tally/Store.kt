@@ -17,6 +17,9 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 
+/** How many days of the prayer tracker are pulled from the server and kept on the device. */
+const val PRAYER_HISTORY_DAYS = 60
+
 /** One queued change. [kind] is "upsert" (full row or array of rows) or "delete" (filtered by [filter]). */
 class Op(val table: String, val kind: String, val filter: String, val body: String?)
 
@@ -39,6 +42,14 @@ object Store {
     var configs by mutableStateOf<List<Config>>(emptyList())
         private set
     var deadlines by mutableStateOf<List<Deadline>>(emptyList())
+        private set
+
+    /** yyyy-mm-dd (Asia/Dhaka) to the prayers ticked that day, as ids ("fajr", "dhuhr", ...). */
+    var prayerDays by mutableStateOf<Map<String, Set<String>>>(emptyMap())
+        private set
+
+    /** True once the tracker has been read from the account or the device copy, so a missing tick is a real miss. */
+    var prayerLoaded by mutableStateOf(false)
         private set
 
     var loading by mutableStateOf(false)
@@ -93,6 +104,7 @@ object Store {
         signedIn = true
         email = Api.session?.email ?: ""
         exams = emptyList(); configs = emptyList(); deadlines = emptyList()
+        prayerDays = emptyMap(); prayerLoaded = false
         outbox.clear(); saveOutbox(); pending = 0
         sync()
         checkUpdate(silent = true)
@@ -127,9 +139,10 @@ object Store {
             signedIn = false
             email = ""
             exams = emptyList(); configs = emptyList(); deadlines = emptyList()
+            prayerDays = emptyMap(); prayerLoaded = false
             outbox.clear(); pending = 0
             withContext(Dispatchers.IO) {
-                for (n in listOf("exams", "configs", "deadlines", "outbox")) File(ctx.filesDir, "$n.json").delete()
+                for (n in listOf("exams", "configs", "deadlines", "prayer_log", "outbox")) File(ctx.filesDir, "$n.json").delete()
             }
         }
     }
@@ -154,6 +167,7 @@ object Store {
                 configs = parse(cf) { Config.from(it) }
                 deadlines = sortDeadlines(parse(dl) { Deadline.from(it) })
                 saveCache()
+                refreshPrayerLog()
             }
             offline = false
         } catch (e: HttpFail) {
@@ -170,6 +184,24 @@ object Store {
             loading = false
             if (Api.session == null) signedIn = false
         }
+    }
+
+    /**
+     * Pulls the last 60 days of the prayer tracker. A failed read throws before anything is replaced, so an
+     * outage never looks like "nothing prayed".
+     */
+    private suspend fun refreshPrayerLog() {
+        val since = PrayerCalc.today().minusDays(PRAYER_HISTORY_DAYS.toLong()).toString()
+        val text = Api.rest("GET", "prayer_log?select=prayed_on,prayer&prayed_on=gte.$since&order=prayed_on.asc")
+        val a = JSONArray(text)
+        val days = HashMap<String, MutableSet<String>>()
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            days.getOrPut(o.getString("prayed_on")) { HashSet() }.add(o.getString("prayer"))
+        }
+        prayerDays = days
+        prayerLoaded = true
+        savePrayerCache()
     }
 
     private fun <T> parse(text: String, f: (JSONObject) -> T): List<T> {
@@ -226,6 +258,29 @@ object Store {
         enqueue(Op("deadlines", "delete", "id=eq.$id", null))
     }
 
+    /** True when the prayer named by a "yyyy-mm-dd:prayer" reference is ticked. */
+    fun isPrayed(ref: String): Boolean {
+        val i = ref.indexOf(':')
+        if (i < 0) return false
+        return prayerDays[ref.substring(0, i)]?.contains(ref.substring(i + 1)) == true
+    }
+
+    /** Ticks a prayer for a day, or takes the tick back. Applied on the device first, then queued like every other change. */
+    fun togglePrayer(date: String, prayer: Prayer) {
+        val s = Api.session ?: return
+        val current = prayerDays[date].orEmpty()
+        val had = prayer.id in current
+        val next = if (had) current - prayer.id else current + prayer.id
+        prayerDays = if (next.isEmpty()) prayerDays - date else prayerDays + (date to next)
+        savePrayerCache()
+        if (had) {
+            enqueue(Op("prayer_log", "delete", "prayed_on=eq.$date&prayer=eq.${prayer.id}", null))
+        } else {
+            val row = JSONObject().put("user_id", s.userId).put("prayed_on", date).put("prayer", prayer.id)
+            enqueue(Op("prayer_log", "upsert", "", row.toString()))
+        }
+    }
+
     private fun enqueue(op: Op) {
         outbox.add(op)
         saveOutbox()
@@ -280,7 +335,23 @@ object Store {
         }
     }
 
+    private fun savePrayerCache() {
+        val a = JSONArray()
+        for ((d, set) in prayerDays) for (p in set) a.put(JSONObject().put("d", d).put("p", p))
+        val text = a.toString()
+        scope.launch(Dispatchers.IO) { runCatching { file("prayer_log").writeText(text) } }
+    }
+
     private fun loadCache() {
+        runCatching {
+            if (file("prayer_log").exists()) {
+                val days = HashMap<String, MutableSet<String>>()
+                parse(file("prayer_log").readText()) { j -> j.getString("d") to j.getString("p") }
+                    .forEach { (d, p) -> days.getOrPut(d) { HashSet() }.add(p) }
+                prayerDays = days
+                prayerLoaded = true
+            }
+        }
         runCatching {
             if (file("exams").exists()) exams = sortExams(parse(file("exams").readText()) { Exam.from(it) })
             if (file("configs").exists()) configs = parse(file("configs").readText()) { Config.from(it) }
