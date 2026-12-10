@@ -114,6 +114,13 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
   arrows + 12 months + Today). (5) Prev/next day arrows in `DayPanel`; a `LaunchedEffect(sel)` scrolls the pager when the
   selected day is in another month (it is a no-op when a swipe already moved the pager, so it cannot loop with the
   existing `settledPage` effect). The next-up card ignores the legend filters on purpose.
+- **Update popup** (`UpdateDialog.kt`, new): `UpdateDialog()` is called once from `Main()` in `MainActivity.kt` and shows a
+  full dialog (accent gradient header, pulsing brand tile, version pill, "What's new" text, Update now / Maybe later) when
+  `Store.update` is newer than `Store.updateDismissed`. "Maybe later" (or back / tap outside) saves the build number in
+  `tally_settings` as `update_dismissed` via `Store.dismissUpdate`, so it asks again only for a newer build; a manual
+  "Check for updates" in Settings clears that. "Update now" opens the APK link and hides the popup until next launch.
+  `fetchUpdate` (Update.kt) now also does one best-effort `Api.latestRelease()` call on the fast redirect path to fill
+  `UpdateInfo.notes` (the release body is the build's commit subject); the popup works with empty notes.
 - Not done: no unit tests; the accent is not synced across devices; Home Done/+1 day have no Undo.
 
 ## Rules

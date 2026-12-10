@@ -147,6 +147,7 @@ private fun Main() {
     val cs = MaterialTheme.colorScheme
     BackHandler(enabled = nav.stack.isNotEmpty()) { nav.pop() }
     AskNotificationPermission()
+    UpdateDialog()
     Box(Modifier.fillMaxSize()) {
         Shell()
         val entry = Entry(nav.stack.lastOrNull(), nav.stack.size)

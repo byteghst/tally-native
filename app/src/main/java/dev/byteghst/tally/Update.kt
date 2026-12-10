@@ -13,7 +13,9 @@ suspend fun fetchUpdate(): UpdateInfo? {
         val tag = Api.latestTag()
         val n = tag.removePrefix("build-").toIntOrNull() ?: return null
         if (n <= BuildConfig.BUILD_NUMBER) return null
-        return UpdateInfo(n, "$REPO/releases/download/$tag/Tally-$tag.apk", "")
+        // The release text is the commit subject of that build. One best-effort API call; the popup works without it.
+        val notes = runCatching { JSONObject(Api.latestRelease()).optString("body", "") }.getOrDefault("")
+        return UpdateInfo(n, "$REPO/releases/download/$tag/Tally-$tag.apk", notes)
     } catch (e: Exception) {
         // fall through to the API
     }

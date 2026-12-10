@@ -66,6 +66,8 @@ object Store {
     var defaultType by mutableStateOf("daily")
     var update by mutableStateOf<UpdateInfo?>(null)
     var checkingUpdate by mutableStateOf(false)
+    /** The newest build the person answered "Maybe later" to; the popup stays quiet until a newer build exists. */
+    var updateDismissed by mutableStateOf(0)
     val toast = ToastState()
 
     private val outbox = mutableListOf<Op>()
@@ -78,6 +80,7 @@ object Store {
         themeMode = settings.getInt("theme", 0)
         palette = settings.getInt("palette", 0)
         accent = settings.getInt("accent", DEFAULT_ACCENT)
+        updateDismissed = settings.getInt("update_dismissed", 0)
         userName = settings.getString("user_name", "").orEmpty()
         defaultType = settings.getString("default_type", "daily")?.takeIf { it in EXAM_TYPES } ?: "daily"
         signedIn = Api.session != null
@@ -462,12 +465,19 @@ object Store {
 
     // ------------------------------------------------------------------ updates
 
+    fun dismissUpdate(build: Int) {
+        updateDismissed = build
+        settings.edit().putInt("update_dismissed", build).apply()
+    }
+
     fun checkUpdate(silent: Boolean = false) {
         scope.launch {
             checkingUpdate = true
             try {
                 val info = fetchUpdate()
                 update = info
+                // Asking by hand brings the popup back even if "Maybe later" was chosen before.
+                if (!silent && info != null) dismissUpdate(0)
                 if (!silent) toast.show(if (info != null) "Update available: build ${info.build}" else "You have the latest build")
             } catch (e: Exception) {
                 if (!silent) toast.show("Could not check for updates")
