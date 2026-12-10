@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 
 package dev.byteghst.tally
 
@@ -14,9 +14,12 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,17 +40,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,9 +66,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected as semSelected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,9 +119,18 @@ private class DayInfo(
     val overdue: Int
 )
 
-private fun buildDayIndex(exams: List<Exam>, deadlines: List<Deadline>, now: LocalDateTime): Map<String, DayInfo> {
-    val ex = exams.groupBy { it.date }
-    val dl = deadlines.groupBy { it.dueDate }
+/** Which legend group a deadline belongs to. Done ones count as plain deadlines. */
+private fun markOf(d: Deadline, now: LocalDateTime): Mark = when {
+    d.done -> Mark.Deadline
+    d.isOverdue(now) -> Mark.Overdue
+    d.priority == "high" -> Mark.High
+    else -> Mark.Deadline
+}
+
+/** [hidden] is a bit mask over [Mark.ordinal]: a set bit means that legend group is switched off. */
+private fun buildDayIndex(exams: List<Exam>, deadlines: List<Deadline>, now: LocalDateTime, hidden: Int): Map<String, DayInfo> {
+    val ex = if ((hidden and (1 shl Mark.Exam.ordinal)) != 0) emptyMap() else exams.groupBy { it.date }
+    val dl = deadlines.filter { (hidden and (1 shl markOf(it, now).ordinal)) == 0 }.groupBy { it.dueDate }
     val out = HashMap<String, DayInfo>()
     for (key in ex.keys + dl.keys) {
         val e = ex[key].orEmpty().sortedBy { it.startTime ?: "" }
@@ -178,9 +198,11 @@ private fun DayCell(
     isToday: Boolean,
     isSel: Boolean,
     onSelect: (String) -> Unit,
+    onLongPress: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     val outer = RoundedCornerShape(16.dp)
     val bg by animateColorAsState(if (isSel) cs.primary else Color.Transparent, Motion.effects(), label = "dayBg")
     // The ring belongs to today only and sits outside the fill, so it stays visible when today is also selected.
@@ -201,7 +223,16 @@ private fun DayCell(
     }
     Box(
         modifier.height(CELL_H).clip(outer)
-            .clickable(role = Role.Button, onClickLabel = "Select day") { onSelect(iso) }
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = "Select day",
+                onLongClickLabel = "Add deadline on this day",
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongPress(iso)
+                },
+                onClick = { onSelect(iso) }
+            )
             .border(1.5.dp, ring, outer)
             .padding(2.dp)
             .clip(RoundedCornerShape(14.dp))
@@ -248,7 +279,8 @@ private fun MonthGrid(
     index: Map<String, DayInfo>,
     today: LocalDate,
     selected: String,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    onLongPress: (String) -> Unit
 ) {
     val offset = (month.atDay(1).dayOfWeek.value + 1) % 7 // weeks start on Saturday
     val len = month.lengthOfMonth()
@@ -263,7 +295,7 @@ private fun MonthGrid(
                         val date = month.atDay(dayNo)
                         val iso = date.toString()
                         key(iso) {
-                            DayCell(dayNo, iso, index[iso], date == today, iso == selected, onSelect, Modifier.weight(1f))
+                            DayCell(dayNo, iso, index[iso], date == today, iso == selected, onSelect, onLongPress, Modifier.weight(1f))
                         }
                     }
                 }
@@ -272,21 +304,53 @@ private fun MonthGrid(
     }
 }
 
+/** The legend doubles as filters: tap a group to hide or show its marks, the day list and the agenda. */
 @Composable
-private fun Legend() {
+private fun LegendFilters(hidden: Int, onToggle: (Mark) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Space.xs),
-        horizontalArrangement = Arrangement.spacedBy(Space.m),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        for ((mark, label) in listOf(Mark.Exam to "Exam", Mark.Deadline to "Deadline", Mark.Overdue to "Overdue", Mark.High to "High priority")) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MarkDot(mark)
-                Spacer(Modifier.width(6.dp))
-                Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+    val haptic = LocalHapticFeedback.current
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for ((mark, label) in listOf(Mark.Exam to "Exam", Mark.Deadline to "Deadline", Mark.Overdue to "Overdue", Mark.High to "High priority")) {
+                val on = (hidden and (1 shl mark.ordinal)) == 0
+                val bg by animateColorAsState(if (on) cs.surfaceContainerHigh else Color.Transparent, Motion.effects(), label = "legendBg")
+                Surface(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggle(mark)
+                    },
+                    shape = CircleShape,
+                    color = bg,
+                    modifier = Modifier.border(1.dp, cs.outlineVariant, CircleShape).semantics {
+                        contentDescription = label
+                        stateDescription = if (on) "Shown" else "Hidden"
+                    }
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = Space.s, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MarkDot(mark, if (on) null else cs.outline)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (on) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.6f),
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
+        Text(
+            "Tap a group to filter. Long-press a day to add a deadline.",
+            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = Space.xs)
+        )
     }
 }
 
@@ -295,7 +359,7 @@ private fun Legend() {
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun DayPanel(sel: String, info: DayInfo?, today: LocalDate, now: LocalDateTime) {
+private fun DayPanel(sel: String, info: DayInfo?, today: LocalDate, now: LocalDateTime, onStep: (Int) -> Unit) {
     val nav = LocalNav.current
     val cs = MaterialTheme.colorScheme
     val date = runCatching { LocalDate.parse(sel) }.getOrNull()
@@ -306,18 +370,30 @@ private fun DayPanel(sel: String, info: DayInfo?, today: LocalDate, now: LocalDa
         else -> null
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Column(Modifier.padding(horizontal = Space.xs).padding(top = Space.xs)) {
-            Text(
-                (lead?.let { "$it · " } ?: "") + prettyDate(sel),
-                style = MaterialTheme.typography.titleLarge, color = cs.onSurface,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            AnimatedContent(
-                targetState = countText(info),
-                transitionSpec = { fadeIn(tween(180, delayMillis = 40)) togetherWith fadeOut(tween(100)) },
-                label = "dayCount"
-            ) { t ->
-                Text(t, style = MaterialTheme.typography.labelLarge, color = cs.primary)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Space.xs).padding(top = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.xs)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    (lead?.let { "$it · " } ?: "") + prettyDate(sel),
+                    style = MaterialTheme.typography.titleLarge, color = cs.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                AnimatedContent(
+                    targetState = countText(info),
+                    transitionSpec = { fadeIn(tween(180, delayMillis = 40)) togetherWith fadeOut(tween(100)) },
+                    label = "dayCount"
+                ) { t ->
+                    Text(t, style = MaterialTheme.typography.labelLarge, color = cs.primary)
+                }
+            }
+            FilledTonalIconButton(onClick = { onStep(-1) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous day")
+            }
+            FilledTonalIconButton(onClick = { onStep(1) }) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next day")
             }
         }
         if (info == null || (info.exams.isEmpty() && info.deadlines.isEmpty())) {
@@ -335,6 +411,103 @@ private fun DayPanel(sel: String, info: DayInfo?, today: LocalDate, now: LocalDa
             Modifier.fillMaxWidth(), kind = BtnKind.Tonal, icon = Icons.Filled.Add
         )
     }
+}
+
+// ---------------------------------------------------------------------------
+// Next up (live countdown) and the month / year picker
+// ---------------------------------------------------------------------------
+
+private class NextUp(val at: LocalDateTime, val isExam: Boolean, val title: String, val iso: String)
+
+/** The soonest upcoming exam or open deadline that is still ahead of [now]. */
+private fun findNextUp(exams: List<Exam>, deadlines: List<Deadline>, now: LocalDateTime): NextUp? {
+    var best: NextUp? = null
+    for (e in exams) {
+        if (e.status != "upcoming") continue
+        val at = e.startAt() ?: continue
+        if (at.isBefore(now)) continue
+        val b = best
+        if (b == null || at.isBefore(b.at)) best = NextUp(at, true, e.name, e.date)
+    }
+    for (d in deadlines) {
+        if (d.done) continue
+        val at = d.dueAt() ?: continue
+        if (at.isBefore(now)) continue
+        val b = best
+        if (b == null || at.isBefore(b.at)) best = NextUp(at, false, d.title, d.dueDate)
+    }
+    return best
+}
+
+/** A live countdown to whatever is next. Tapping it selects that day in the calendar. */
+@Composable
+private fun NextUpCard(next: NextUp, onClick: (NextUp) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val container = if (next.isExam) cs.primary else cs.tertiaryContainer
+    val content = if (next.isExam) cs.onPrimary else cs.onTertiaryContainer
+    PressSurface(
+        onClick = { onClick(next) },
+        modifier = Modifier.fillMaxWidth(),
+        color = container,
+        restCorner = Radius.l,
+        pressedCorner = Radius.m
+    ) {
+        Row(Modifier.padding(horizontal = Space.m, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (next.isExam) "NEXT EXAM" else "NEXT DEADLINE",
+                    style = MaterialTheme.typography.labelMedium, color = content.copy(alpha = 0.75f)
+                )
+                Text(next.title, style = MaterialTheme.typography.titleMedium, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(prettyDate(next.iso), style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.85f), maxLines = 1)
+            }
+            Spacer(Modifier.width(Space.s))
+            Countdown(next.at, content, MaterialTheme.typography.titleLarge, zero = "Now")
+        }
+    }
+}
+
+/** Jump to any month: pick a year with the arrows, then a month. The calendar spans 2000 to 2249. */
+@Composable
+private fun MonthJumpDialog(current: YearMonth, onPick: (YearMonth) -> Unit, onToday: () -> Unit, onDismiss: () -> Unit) {
+    var year by remember { mutableStateOf(current.year) }
+    val names = remember {
+        (1..12).map { java.time.Month.of(it).getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(onClick = { year = (year - 1).coerceAtLeast(2000) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous year")
+                }
+                Text(year.toString(), Modifier.weight(1f), textAlign = TextAlign.Center)
+                FilledTonalIconButton(onClick = { year = (year + 1).coerceAtMost(2249) }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next year")
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                for (r in 0 until 4) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        for (c in 0 until 3) {
+                            val m = r * 3 + c + 1
+                            val ym = YearMonth.of(year, m)
+                            FilterChip(
+                                selected = ym == current,
+                                onClick = { onPick(ym) },
+                                label = { Text(names[m - 1], Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onToday) { Text("Today") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -450,12 +623,18 @@ private fun UpcomingAgenda(days: List<AgendaDay>, overdueCount: Int, today: Loca
 @Composable
 fun CalendarScreen() {
     val cs = MaterialTheme.colorScheme
+    val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val now by minuteClock()
     val today = now.toLocalDate()
     val exams = Store.exams
     val deadlines = Store.deadlines
-    val index = remember(exams, deadlines, now) { buildDayIndex(exams, deadlines, now) }
+    // Legend filters: a bit per Mark that is switched off. Survives rotation.
+    val hiddenState = rememberSaveable { mutableStateOf(0) }
+    val hidden = hiddenState.value
+    val index = remember(exams, deadlines, now, hidden) { buildDayIndex(exams, deadlines, now, hidden) }
+    val nextUp = remember(exams, deadlines, now) { findNextUp(exams, deadlines, now) }
+    val showJump = remember { mutableStateOf(false) }
 
     // The selected date and the visible month both survive rotation (the pager state is saveable on its own).
     val selState = rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
@@ -479,6 +658,20 @@ fun CalendarScreen() {
 
     fun goTo(p: Int) {
         scope.launch { pagerState.animateScrollToPage(p.coerceIn(0, CAL_PAGES - 1)) }
+    }
+
+    // When the selected day lies in another month (day arrows, the next-up card), the grid follows it.
+    LaunchedEffect(sel) {
+        val d = runCatching { LocalDate.parse(sel) }.getOrNull() ?: return@LaunchedEffect
+        val p = calPage(YearMonth.from(d))
+        if (p != pagerState.currentPage) pagerState.animateScrollToPage(p)
+    }
+    val onStep: (Int) -> Unit = { n ->
+        runCatching { LocalDate.parse(selState.value).plusDays(n.toLong()) }.getOrNull()?.let { selState.value = it.toString() }
+    }
+    val onLongPress: (String) -> Unit = { iso ->
+        selState.value = iso
+        nav.push(Route.DeadlineEdit(null, iso))
     }
 
     val monthSummary = remember(index, month) {
@@ -530,11 +723,18 @@ fun CalendarScreen() {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
+            if (nextUp != null) NextUpCard(nextUp) { n -> selState.value = n.iso }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton(onClick = { goTo(page - 1) }) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
                 }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(Radius.m))
+                        .clickable(role = Role.Button, onClickLabel = "Pick month and year") { showJump.value = true }
+                        .padding(vertical = Space.xs),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                     AnimatedContent(
                         targetState = month,
                         transitionSpec = {
@@ -545,6 +745,8 @@ fun CalendarScreen() {
                         label = "monthTitle"
                     ) { m ->
                         Text(monthTitle(m), style = MaterialTheme.typography.titleLarge, color = cs.onSurface, textAlign = TextAlign.Center, maxLines = 1)
+                    }
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = cs.onSurfaceVariant)
                     }
                 }
                 FilledTonalIconButton(onClick = { goTo(page + 1) }) {
@@ -563,10 +765,10 @@ fun CalendarScreen() {
                 }
                 Spacer(Modifier.height(6.dp))
                 HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth(), key = { it }) { p ->
-                    MonthGrid(calMonth(p), index, today, sel, onSelect)
+                    MonthGrid(calMonth(p), index, today, sel, onSelect, onLongPress)
                 }
             }
-            Legend()
+            LegendFilters(hidden) { m -> hiddenState.value = hiddenState.value xor (1 shl m.ordinal) }
             AnimatedContent(
                 targetState = sel,
                 transitionSpec = {
@@ -576,9 +778,25 @@ fun CalendarScreen() {
                 },
                 label = "dayPanel"
             ) { s ->
-                DayPanel(s, index[s], today, now)
+                DayPanel(s, index[s], today, now, onStep)
             }
             UpcomingAgenda(agenda, overdueCount, today)
         }
+    }
+
+    if (showJump.value) {
+        MonthJumpDialog(
+            current = month,
+            onPick = { ym ->
+                showJump.value = false
+                goTo(calPage(ym))
+            },
+            onToday = {
+                showJump.value = false
+                selState.value = today.toString()
+                goTo(calPage(YearMonth.from(today)))
+            },
+            onDismiss = { showJump.value = false }
+        )
     }
 }

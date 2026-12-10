@@ -105,6 +105,15 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
   `TallyTheme` (Ui.kt) builds it with `remember(dark, accent)`. Settings > Appearance > Colors is now
   Tally / Material You / Custom; Custom reveals `AccentPicker` (10 swatches, hue/saturation/brightness sliders that
   apply when released, hex box). The accent is device-local: it is not synced to the cloud settings or the web app.
+- **Calendar interactivity** (`Calendar.kt` only): (1) `NextUpCard` on top, a live `Countdown` to the soonest upcoming exam or
+  open deadline (`findNextUp`); tapping it selects that day. (2) Long-press a day (`combinedClickable` in `DayCell`) opens
+  `Route.DeadlineEdit(null, iso)` with a long-press haptic. (3) The legend is now `LegendFilters`: tap Exam / Deadline /
+  Overdue / High priority to hide or show it; the state is an Int bit mask over `Mark.ordinal` (`rememberSaveable`) passed
+  into `buildDayIndex(..., hidden)`, so the dots, the day list, the month summary and the 7-day agenda all follow it.
+  `markOf` decides a deadline's group (done counts as Deadline). (4) Tap the month title for `MonthJumpDialog` (year
+  arrows + 12 months + Today). (5) Prev/next day arrows in `DayPanel`; a `LaunchedEffect(sel)` scrolls the pager when the
+  selected day is in another month (it is a no-op when a swipe already moved the pager, so it cannot loop with the
+  existing `settledPage` effect). The next-up card ignores the legend filters on purpose.
 - Not done: no unit tests; the accent is not synced across devices; Home Done/+1 day have no Undo.
 
 ## Rules
