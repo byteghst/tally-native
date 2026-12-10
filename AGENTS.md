@@ -28,7 +28,8 @@ finish features end to end. Builds happen in GitHub Actions; read failures from 
 ## Status
 
 Done: auth, exams CRUD + scoring, templates, deadlines, calendar, insights chart, settings hub, offline outbox, update
-check, exam/deadline reminders (`Notif.kt`), and the prayer feature (below).
+check, exam/deadline reminders (`Notif.kt`), the prayer feature, the Home deadline card with live countdown, interactive
+Deadlines filters/actions and custom accent colors (all below).
 
 Not ported yet from the web app: daily-quote push (FCM + edge function), monthly PDF report, share cards, import of
 old data.
@@ -75,6 +76,36 @@ old data.
   quick time chips (No time, 9 AM ...), a clear-time x, a priority picker coloured by tone, and category chips.
 - Reminders needed no change: `TallyApp` re-plans alarms from `Store.deadlines`, so complete, reopen, edit and delete
   reschedule or cancel on their own.
+
+### Home deadline card, interactive Deadlines, custom accent (latest change)
+
+Written without a compiler on hand (phone-only workflow): the first CI run is the real check. If it fails, read the
+`build-error` release. Everything below was cross-checked by grep against every call site.
+
+- **Home** (`Screens.kt` + `HomeDeadlineCard` in `Deadlines.kt`): new `deadline` item between the next-exam card and the
+  prayer card. Shows the featured deadline (`featuredDeadline`: next one still ahead, else the most overdue) with a live
+  per-second `Countdown` (new optional `zero` parameter, "Due now" instead of "Started"), plus Done and +1 day in one tap
+  (toast, no undo on Home). Tappable pills under it (N overdue / N today / N next 7 days / All deadlines) open the
+  Deadlines screen already filtered. The "Due soon" list under it is now sorted by due date (`dueSoonList`) and skips the
+  featured deadline; Home uses `minuteClock()` so overdue state is live. Home hero uses `primaryContainer` so it does not
+  look like a second "next exam" card.
+- **Deadlines screen** (`Deadlines.kt`): the four summary tiles are now filters (`CountTile` with `selected`/`onClick`,
+  filter keys `b:overdue`, `b:today`, `b:soon`, `b:done` in `BUCKET_FILTERS`). Tap a tile again, or the closable chip that
+  appears, to clear. `b:done` auto-expands the Done section. The hero is the shared public `DeadlineHero` (also used by
+  Home) with two actions: Done (uses the existing animated complete + Undo flow) and +1 day / Tomorrow
+  (`Deadline.movedOneDay`: overdue ones move to tomorrow so they are not instantly overdue again; has Undo).
+- **Routing**: `Route.Deadlines` changed from `data object` to `data class Deadlines(val focus: String? = null)`.
+  Every call site is now `Route.Deadlines()` (Screens, SettingsHub, Calendar, Deadlines) and `MainActivity` maps
+  `is Route.Deadlines -> DeadlinesScreen(r.focus)`. Do not reintroduce the bare object form.
+- **Custom theme colors** (`Accent.kt`, new): `Store.palette == 2` is "Custom". `Store.accent` (ARGB int, default brand
+  orange `DEFAULT_ACCENT`) is saved in `tally_settings` as `accent`; `Store.applyAccent` (not `setAccent`: JVM clash).
+  `accentScheme(base, accent, dark)` keeps the Tally black/white surfaces and replaces only primary, onPrimary,
+  primaryContainer, onPrimaryContainer, inversePrimary and surfaceTint, using HSV maths (no library). The accent is
+  darkened (light mode) or lightened (dark mode) until its luminance is readable, and on-colors are picked by contrast.
+  `TallyTheme` (Ui.kt) builds it with `remember(dark, accent)`. Settings > Appearance > Colors is now
+  Tally / Material You / Custom; Custom reveals `AccentPicker` (10 swatches, hue/saturation/brightness sliders that
+  apply when released, hex box). The accent is device-local: it is not synced to the cloud settings or the web app.
+- Not done: no unit tests; the accent is not synced across devices; Home Done/+1 day have no Undo.
 
 ## Rules
 

@@ -9,6 +9,7 @@ import android.app.AlarmManager
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -256,7 +257,13 @@ fun SettingsHub() {
                 Spacer(Modifier.height(16.dp))
                 Text("Colors", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                 Spacer(Modifier.height(8.dp))
-                ConnectedGroup(listOf("Tally", "Material You"), Store.palette, { Store.applyPalette(it) })
+                ConnectedGroup(listOf("Tally", "Material You", "Custom"), Store.palette, { Store.applyPalette(it) })
+                AnimatedVisibility(visible = Store.palette == 2) {
+                    Column {
+                        Spacer(Modifier.height(16.dp))
+                        AccentPicker()
+                    }
+                }
             }
             SectionLabel("Exams")
             Panel(color = cs.surfaceContainerLow) {
@@ -265,7 +272,7 @@ fun SettingsHub() {
                 Spacer(Modifier.height(12.dp))
                 ExpressiveButton("Manage templates", { nav.push(Route.Configs) }, kind = BtnKind.Tonal)
                 Spacer(Modifier.height(10.dp))
-                ExpressiveButton("Deadlines", { nav.push(Route.Deadlines) }, kind = BtnKind.Tonal)
+                ExpressiveButton("Deadlines", { nav.push(Route.Deadlines()) }, kind = BtnKind.Tonal)
             }
             SectionLabel("Data")
             Panel(color = cs.surfaceContainerLow) {

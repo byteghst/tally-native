@@ -384,7 +384,7 @@ private fun UpcomingAgenda(days: List<AgendaDay>, overdueCount: Int, today: Loca
             Spacer(Modifier.weight(1f))
             if (overdueCount > 0) {
                 Surface(
-                    onClick = { nav.push(Route.Deadlines) },
+                    onClick = { nav.push(Route.Deadlines()) },
                     shape = CircleShape, color = cs.errorContainer, contentColor = cs.onErrorContainer
                 ) {
                     Text(

@@ -312,8 +312,8 @@ fun prioRank(p: String): Int = when (p) {
 // Countdown + greeting
 // ---------------------------------------------------------------------------
 
-fun countdownText(ms: Long): String {
-    if (ms <= 0) return "Started"
+fun countdownText(ms: Long, zero: String = "Started"): String {
+    if (ms <= 0) return zero
     val s = ms / 1000
     val d = s / 86400
     val h = (s % 86400) / 3600

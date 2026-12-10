@@ -44,6 +44,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
@@ -367,15 +368,54 @@ private fun computeStats(list: List<Deadline>, now: LocalDateTime): DeadlineStat
 
 private data class Hero(val kind: Int, val d: Deadline?)
 
+/** Filter keys behind the four summary tiles, with the label shown on the active filter chip. */
+private val BUCKET_FILTERS = mapOf("b:overdue" to "Overdue", "b:today" to "Today", "b:soon" to "Next 7 days", "b:done" to "Done")
+
+/** One day later; an overdue deadline moves to tomorrow so it is not overdue again the moment it moves. */
+fun Deadline.movedOneDay(now: LocalDateTime): Deadline? {
+    val day = dueDay() ?: return null
+    val target = if (isOverdue(now)) now.toLocalDate().plusDays(1) else day.plusDays(1)
+    return copy(dueDate = target.toString())
+}
+
+/** The deadline Home and the Deadlines screen feature: the next one still ahead, else the most overdue one. */
+fun featuredDeadline(list: List<Deadline>, now: LocalDateTime): Deadline? {
+    val s = computeStats(list, now)
+    return s.nextUp ?: s.mostOverdue
+}
+
+/** Open deadlines in due order, for the short "Due soon" list under the featured one. */
+fun dueSoonList(list: List<Deadline>, skipId: String?, limit: Int): List<Deadline> =
+    list.filter { !it.done && it.id != skipId }.sortedWith(DUE_ORDER).take(limit)
+
+/** A summary tile that is also a filter: tap to show only that group, tap again to clear. */
 @Composable
-private fun CountTile(value: Int, label: String, container: Color, content: Color, modifier: Modifier = Modifier) {
+private fun CountTile(
+    value: Int,
+    label: String,
+    container: Color,
+    content: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     var target by remember { mutableStateOf(0) }
     LaunchedEffect(value) { target = value }
     val v by animateIntAsState(target, tween(650, easing = FastOutSlowInEasing), label = "count")
+    val shape = RoundedCornerShape(Radius.m)
+    val edge by animateColorAsState(if (selected) content else Color.Transparent, Motion.effects(), label = "tileEdge")
+    val haptic = LocalHapticFeedback.current
     Column(
-        modifier.clip(RoundedCornerShape(Radius.m)).background(container)
+        modifier.clip(shape).background(container).border(2.dp, edge, shape)
+            .clickable(role = Role.Button) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(vertical = Space.s, horizontal = Space.xxs)
-            .semantics(mergeDescendants = true) { contentDescription = "$value $label" },
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$value $label"
+                stateDescription = if (selected) "Filter on" else "Filter off"
+            },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(v.toString(), style = MaterialTheme.typography.headlineSmall, color = content, maxLines = 1)
@@ -383,12 +423,67 @@ private fun CountTile(value: Int, label: String, container: Color, content: Colo
     }
 }
 
+/** A quick action on a hero card, drawn as a translucent pill in the card's own text colour. */
 @Composable
-private fun HeroCard(label: String, d: Deadline, container: Color, content: Color, countdown: Boolean, now: LocalDateTime) {
+private fun HeroAction(text: String, description: String, content: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
+        shape = CircleShape,
+        color = content.copy(alpha = 0.16f),
+        contentColor = content
+    ) {
+        Box(Modifier.padding(horizontal = Space.m), contentAlignment = Alignment.Center) {
+            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+/** A tappable count (or link) pill, used under the Home deadline card. */
+@Composable
+private fun QuickChip(text: String, container: Color, content: Color, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        modifier = Modifier.heightIn(min = 40.dp),
+        shape = CircleShape,
+        color = container,
+        contentColor = content
+    ) {
+        Box(Modifier.padding(horizontal = Space.m), contentAlignment = Alignment.Center) {
+            Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}
+
+/**
+ * The featured deadline with a live countdown (when it is still ahead) and two quick actions.
+ * Tapping the card opens the editor. Used by the Deadlines screen and by Home.
+ */
+@Composable
+fun DeadlineHero(
+    label: String,
+    d: Deadline,
+    container: Color,
+    content: Color,
+    countdown: Boolean,
+    now: LocalDateTime,
+    onDone: (Deadline) -> Unit,
+    onMove: (Deadline) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val nav = LocalNav.current
+    val overdue = d.isOverdue(now)
     PressSurface(
         onClick = { nav.push(Route.DeadlineEdit(d.id)) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         color = container,
         restCorner = Radius.l,
         pressedCorner = Radius.m
@@ -402,15 +497,32 @@ private fun HeroCard(label: String, d: Deadline, container: Color, content: Colo
             if (countdown) {
                 d.dueAt()?.let {
                     Spacer(Modifier.height(Space.xs))
-                    Countdown(it, content, MaterialTheme.typography.headlineMedium)
+                    Countdown(it, content, MaterialTheme.typography.headlineMedium, zero = "Due now")
                 }
+            }
+            Spacer(Modifier.height(Space.s))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                HeroAction("Done", "Mark ${d.title} as done", content, { onDone(d) }, Modifier.weight(1f))
+                HeroAction(
+                    if (overdue) "Tomorrow" else "+1 day",
+                    if (overdue) "Move ${d.title} to tomorrow" else "Move ${d.title} one day later",
+                    content, { onMove(d) }, Modifier.weight(1f)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DeadlineSummary(stats: DeadlineStats, now: LocalDateTime, total: Int) {
+private fun DeadlineSummary(
+    stats: DeadlineStats,
+    now: LocalDateTime,
+    total: Int,
+    active: String,
+    onTile: (String) -> Unit,
+    onDone: (Deadline) -> Unit,
+    onMove: (Deadline) -> Unit
+) {
     val cs = MaterialTheme.colorScheme
     val hero = when {
         stats.nextUp != null -> Hero(0, stats.nextUp)
@@ -424,8 +536,8 @@ private fun DeadlineSummary(stats: DeadlineStats, now: LocalDateTime, total: Int
             label = "hero"
         ) { h ->
             when {
-                h.kind == 0 && h.d != null -> HeroCard("NEXT DUE", h.d, cs.primary, cs.onPrimary, true, now)
-                h.kind == 1 && h.d != null -> HeroCard("OVERDUE", h.d, cs.errorContainer, cs.onErrorContainer, false, now)
+                h.kind == 0 && h.d != null -> DeadlineHero("NEXT DUE", h.d, cs.primary, cs.onPrimary, true, now, onDone, onMove)
+                h.kind == 1 && h.d != null -> DeadlineHero("OVERDUE", h.d, cs.errorContainer, cs.onErrorContainer, false, now, onDone, onMove)
                 else -> Surface(shape = RoundedCornerShape(Radius.l), color = cs.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(Space.m)) {
                         Text(
@@ -445,10 +557,85 @@ private fun DeadlineSummary(stats: DeadlineStats, now: LocalDateTime, total: Int
         }
         Spacer(Modifier.height(Space.s))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-            CountTile(stats.overdue, "Overdue", cs.errorContainer, cs.onErrorContainer, Modifier.weight(1f))
-            CountTile(stats.today, "Today", cs.primaryContainer, cs.onPrimaryContainer, Modifier.weight(1f))
-            CountTile(stats.soon, "Next 7 days", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f))
-            CountTile(stats.done, "Done", cs.secondaryContainer, cs.onSecondaryContainer, Modifier.weight(1f))
+            CountTile(stats.overdue, "Overdue", cs.errorContainer, cs.onErrorContainer, active == "b:overdue", { onTile("b:overdue") }, Modifier.weight(1f))
+            CountTile(stats.today, "Today", cs.primaryContainer, cs.onPrimaryContainer, active == "b:today", { onTile("b:today") }, Modifier.weight(1f))
+            CountTile(stats.soon, "Next 7 days", cs.tertiaryContainer, cs.onTertiaryContainer, active == "b:soon", { onTile("b:soon") }, Modifier.weight(1f))
+            CountTile(stats.done, "Done", cs.secondaryContainer, cs.onSecondaryContainer, active == "b:done", { onTile("b:done") }, Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * The deadline card on Home: the next deadline with a live countdown, Done and +1 day in one tap, and tappable counts
+ * that open the Deadlines screen already filtered. [now] is the app's once-a-minute clock.
+ */
+@Composable
+fun HomeDeadlineCard(list: List<Deadline>, now: LocalDateTime) {
+    val nav = LocalNav.current
+    val cs = MaterialTheme.colorScheme
+    val stats = remember(list, now) { computeStats(list, now) }
+    val hero = when {
+        stats.nextUp != null -> Hero(0, stats.nextUp)
+        stats.mostOverdue != null -> Hero(1, stats.mostOverdue)
+        else -> Hero(2, null)
+    }
+    val onDone: (Deadline) -> Unit = { d ->
+        Store.saveDeadline(d.copy(done = true))
+        Store.toast.show("Marked done")
+    }
+    val onMove: (Deadline) -> Unit = { d ->
+        d.movedOneDay(now)?.let { m ->
+            Store.saveDeadline(m)
+            Store.toast.show("Moved to " + (m.dueDay()?.let { shortDate(it) } ?: "tomorrow"))
+        }
+    }
+    Panel(color = cs.surfaceContainerLow, corner = Radius.xl, padding = Space.s) {
+        AnimatedContent(
+            targetState = hero,
+            transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(120)) },
+            label = "homeDeadline"
+        ) { h ->
+            when {
+                h.kind == 0 && h.d != null -> DeadlineHero("NEXT DEADLINE", h.d, cs.primaryContainer, cs.onPrimaryContainer, true, now, onDone, onMove)
+                h.kind == 1 && h.d != null -> DeadlineHero("OVERDUE", h.d, cs.errorContainer, cs.onErrorContainer, false, now, onDone, onMove)
+                else -> Surface(shape = RoundedCornerShape(Radius.l), color = cs.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(Space.m)) {
+                        Text(
+                            if (list.isEmpty()) "NO DEADLINES" else "ALL CLEAR",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSecondaryContainer.copy(alpha = 0.75f)
+                        )
+                        Spacer(Modifier.height(Space.xxs))
+                        Text("Nothing due", style = MaterialTheme.typography.titleLarge, color = cs.onSecondaryContainer)
+                        Text(
+                            if (list.isEmpty()) "Add a deadline and its live countdown appears here." else "Every open deadline is done. Nice.",
+                            style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer
+                        )
+                        if (list.isEmpty()) {
+                            Spacer(Modifier.height(Space.m))
+                            ExpressiveButton("Add deadline", { nav.push(Route.DeadlineEdit(null)) })
+                        }
+                    }
+                }
+            }
+        }
+        if (list.isNotEmpty()) {
+            Spacer(Modifier.height(Space.s))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs)
+            ) {
+                if (stats.overdue > 0) {
+                    QuickChip("${stats.overdue} overdue", cs.errorContainer, cs.onErrorContainer) { nav.push(Route.Deadlines("overdue")) }
+                }
+                if (stats.today > 0) {
+                    QuickChip("${stats.today} today", cs.primaryContainer, cs.onPrimaryContainer) { nav.push(Route.Deadlines("today")) }
+                }
+                if (stats.soon > 0) {
+                    QuickChip("${stats.soon} next 7 days", cs.tertiaryContainer, cs.onTertiaryContainer) { nav.push(Route.Deadlines("soon")) }
+                }
+                QuickChip("All deadlines", cs.secondaryContainer, cs.onSecondaryContainer) { nav.push(Route.Deadlines()) }
+            }
         }
     }
 }
@@ -494,7 +681,7 @@ private val DUE_ORDER: Comparator<Deadline> =
 // ---------------------------------------------------------------------------
 
 @Composable
-fun DeadlinesScreen() {
+fun DeadlinesScreen(focus: String? = null) {
     val nav = LocalNav.current
     val cs = MaterialTheme.colorScheme
     val list = Store.deadlines
@@ -503,17 +690,25 @@ fun DeadlinesScreen() {
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     val completing = remember { mutableStateOf(setOf<String>()) }
-    var filter by rememberSaveable { mutableStateOf("all") }
-    var doneOpen by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(if (focus != null && "b:$focus" in BUCKET_FILTERS) "b:$focus" else "all") }
+    var doneOpen by rememberSaveable { mutableStateOf(focus == "done") }
     val first = Store.loading && !Store.hydrated
 
     val categories = remember(list) {
         list.mapNotNull { it.category?.trim()?.takeIf { c -> c.isNotEmpty() } }
             .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
     }
-    val active = if (filter.startsWith("cat:") && categories.none { "cat:$it" == filter }) "all" else filter
-    val filtered = remember(list, active) {
+    val active = when {
+        filter.startsWith("cat:") && categories.none { "cat:$it" == filter } -> "all"
+        filter.startsWith("b:") && filter !in BUCKET_FILTERS -> "all"
+        else -> filter
+    }
+    val filtered = remember(list, active, now) {
         when {
+            active == "b:overdue" -> list.filter { it.bucket(now) == DueBucket.Overdue }
+            active == "b:today" -> list.filter { it.bucket(now) == DueBucket.Today }
+            active == "b:soon" -> list.filter { val b = it.bucket(now); b == DueBucket.Tomorrow || b == DueBucket.Week }
+            active == "b:done" -> list.filter { it.done }
             active == "open" -> list.filter { !it.done }
             active == "high" -> list.filter { it.priority == "high" }
             active.startsWith("cat:") -> list.filter { it.category?.trim().equals(active.removePrefix("cat:"), ignoreCase = true) }
@@ -558,6 +753,13 @@ fun DeadlinesScreen() {
         Store.deleteDeadline(d.id)
         undoable("Deleted “${d.title}”") { Store.saveDeadline(d) }
     }
+    val onMove: (Deadline) -> Unit = { d ->
+        d.movedOneDay(now)?.let { m ->
+            Store.saveDeadline(m)
+            undoable("Moved to " + (m.dueDay()?.let { shortDate(it) } ?: "tomorrow")) { Store.saveDeadline(d) }
+        }
+    }
+    val doneShown = doneOpen || active == "b:done"
 
     ScreenFrame(
         title = "Deadlines",
@@ -583,13 +785,24 @@ fun DeadlinesScreen() {
             horizontalArrangement = Arrangement.spacedBy(Space.xs)
         ) {
             val chips = buildList {
+                if (active.startsWith("b:")) add(active to (BUCKET_FILTERS[active] ?: "Filter"))
                 add("all" to "All")
                 add("open" to "Open")
                 add("high" to "High priority")
                 categories.forEach { add("cat:$it" to it) }
             }
             for ((key, label) in chips) {
-                FilterChip(selected = active == key, onClick = { filter = key }, label = { Text(label) })
+                if (key.startsWith("b:")) {
+                    // The group picked with a summary tile: tap the chip (or the tile) again to clear it.
+                    FilterChip(
+                        selected = true,
+                        onClick = { filter = "all" },
+                        label = { Text(label) },
+                        trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Clear filter", modifier = Modifier.size(18.dp)) }
+                    )
+                } else {
+                    FilterChip(selected = active == key, onClick = { filter = key }, label = { Text(label) })
+                }
             }
         }
         TallyRefreshBox(Modifier.weight(1f)) {
@@ -601,13 +814,20 @@ fun DeadlinesScreen() {
                 if (first) {
                     item(key = "skeleton") { SkeletonRows(4) }
                 } else {
-                    item(key = "summary") { DeadlineSummary(stats, now, list.size) }
+                    item(key = "summary") {
+                        DeadlineSummary(
+                            stats, now, list.size, active,
+                            { key -> filter = if (active == key) "all" else key },
+                            onToggle, onMove
+                        )
+                    }
                     if (filtered.isEmpty()) {
                         item(key = "empty") {
                             val (title, body) = when {
                                 list.isEmpty() -> "No deadlines" to "Add one and it shows up on Home and the calendar."
                                 active == "open" -> "All caught up" to "Nothing left to do. New deadlines show up here."
                                 active == "high" -> "No high-priority deadlines" to "Mark a deadline as high priority and it lands here."
+                                active.startsWith("b:") -> "Nothing in ${BUCKET_FILTERS[active]}" to "No deadlines in this group right now."
                                 else -> "Nothing in ${active.removePrefix("cat:")}" to "No deadlines use this category yet."
                             }
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -627,12 +847,12 @@ fun DeadlinesScreen() {
                                 else -> cs.onSurfaceVariant
                             }
                             if (b == DueBucket.Done) {
-                                SectionHeader(b.label, rows.size, tint, doneOpen) { doneOpen = !doneOpen }
+                                SectionHeader(b.label, rows.size, tint, doneShown) { doneOpen = !doneOpen }
                             } else {
                                 SectionHeader(b.label, rows.size, tint, null, null)
                             }
                         }
-                        if (b != DueBucket.Done || doneOpen) {
+                        if (b != DueBucket.Done || doneShown) {
                             items(rows, key = { it.id }) { d ->
                                 SwipeDeadlineRow(
                                     d, now, d.done || d.id in completing.value, onToggle, onDelete,

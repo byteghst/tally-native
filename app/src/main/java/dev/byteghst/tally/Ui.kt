@@ -49,8 +49,8 @@ import java.time.ZoneOffset
 
 // ---------------------------------------------------------------------------
 // Theme: Material 3 Expressive (material3 1.5.x), same engine as PermLens.
-// Two palettes: the Tally brand scheme (black, white and orange #FF5016, the default),
-// or Material You on Android 12+.
+// Three palettes: the Tally brand scheme (black, white and orange #FF5016, the default),
+// Material You on Android 12+, or Custom: the Tally surfaces with an accent colour the user picks (Accent.kt).
 // ---------------------------------------------------------------------------
 
 private val LightScheme = lightColorScheme(
@@ -219,8 +219,11 @@ fun isDark(): Boolean = when (Store.themeMode) {
 fun TallyTheme(content: @Composable () -> Unit) {
     val dark = isDark()
     val ctx = LocalContext.current
+    val accent = Store.accent
     val scheme = if (Store.palette == 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+    } else if (Store.palette == 2) {
+        remember(dark, accent) { accentScheme(if (dark) DarkScheme else LightScheme, accent, dark) }
     } else if (dark) {
         DarkScheme
     } else {

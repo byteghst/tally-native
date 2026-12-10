@@ -146,10 +146,10 @@ fun ExamRow(e: Exam, onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Countdown(target: LocalDateTime, color: Color, style: androidx.compose.ui.text.TextStyle) {
+fun Countdown(target: LocalDateTime, color: Color, style: androidx.compose.ui.text.TextStyle, zero: String = "Started") {
     val now by nowTicker()
     val ms = target.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() - now
-    Text(countdownText(ms), style = style, color = color, maxLines = 1)
+    Text(countdownText(ms, zero), style = style, color = color, maxLines = 1)
 }
 
 @Composable
@@ -185,7 +185,10 @@ fun HomeScreen() {
     val avg = if (scored.isEmpty()) 0.0 else scored.sum() / scored.size
     val best = scored.maxOrNull() ?: 0.0
     val recent = exams.filter { it.hasResult() }.take(3)
-    val due = Store.deadlines.filter { !it.done }.take(3)
+    val deadlines = Store.deadlines
+    val nowMin by minuteClock()
+    val featured = remember(deadlines, nowMin) { featuredDeadline(deadlines, nowMin) }
+    val due = remember(deadlines, featured) { dueSoonList(deadlines, featured?.id, 3) }
     // First load with nothing on the device yet: show placeholders of the final size instead of a blank screen.
     val first = Store.loading && !Store.hydrated
 
@@ -250,6 +253,9 @@ fun HomeScreen() {
                         }
                     }
                 }
+                item(key = "deadline") {
+                    if (first) SkeletonBlock(Modifier.fillMaxWidth().height(220.dp), Radius.xl) else HomeDeadlineCard(deadlines, nowMin)
+                }
                 item(key = "prayer") { PrayerCard() }
                 item(key = "stats") {
                     if (first) {
@@ -273,8 +279,8 @@ fun HomeScreen() {
                 }
                 if (due.isNotEmpty()) {
                     item(key = "dueLabel") { SectionLabel("Due soon") }
-                    items(due, key = { "d" + it.id }) { d -> DeadlineRow(d, Modifier.animateItem()) }
-                    item(key = "allDeadlines") { ExpressiveButton("All deadlines", { nav.push(Route.Deadlines) }, kind = BtnKind.Tonal) }
+                    items(due, key = { "d" + it.id }) { d -> DeadlineRow(d, Modifier.animateItem(), now = nowMin) }
+                    item(key = "allDeadlines") { ExpressiveButton("All deadlines", { nav.push(Route.Deadlines()) }, kind = BtnKind.Tonal) }
                 }
             }
         }

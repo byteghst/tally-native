@@ -11,11 +11,11 @@ Open the [latest release](../../releases/latest) and install the APK. Every buil
 ## What is in it
 
 - Sign in / create account (Supabase auth)
-- Home with a live countdown to the next exam, averages and recent results
+- Home with a live countdown to the next exam, a live countdown to the next deadline (with Done and +1 day in one tap), averages and recent results
 - Exams: daily, weekly, monthly, with MCQ and written marks, negative marking, manual override, rank
 - Scoring templates, deadlines, calendar (weeks start on Saturday), insights with a score trend chart
 - Offline-first: every change is saved on the device first and synced in order when online
-- Light, dark and Material You colors; fonts are Bricolage Grotesque (headings) and Figtree (text)
+- Light, dark, Material You and custom accent colors (pick a swatch, sliders or a hex code); fonts are Bricolage Grotesque (headings) and Figtree (text)
 
 ## Build
 

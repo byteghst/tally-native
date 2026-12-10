@@ -60,7 +60,8 @@ object Store {
     var offline by mutableStateOf(false)
     var pending by mutableStateOf(0)
     var themeMode by mutableStateOf(0) // 0 system, 1 light, 2 dark
-    var palette by mutableStateOf(0) // 0 Tally, 1 Material You
+    var palette by mutableStateOf(0) // 0 Tally, 1 Material You, 2 Custom (uses [accent])
+    var accent by mutableStateOf(DEFAULT_ACCENT) // ARGB of the Custom palette's accent colour
     var userName by mutableStateOf("")
     var defaultType by mutableStateOf("daily")
     var update by mutableStateOf<UpdateInfo?>(null)
@@ -76,6 +77,7 @@ object Store {
         settings = ctx.getSharedPreferences("tally_settings", Context.MODE_PRIVATE)
         themeMode = settings.getInt("theme", 0)
         palette = settings.getInt("palette", 0)
+        accent = settings.getInt("accent", DEFAULT_ACCENT)
         userName = settings.getString("user_name", "").orEmpty()
         defaultType = settings.getString("default_type", "daily")?.takeIf { it in EXAM_TYPES } ?: "daily"
         signedIn = Api.session != null
@@ -97,6 +99,12 @@ object Store {
     fun applyPalette(v: Int) {
         palette = v
         settings.edit().putInt("palette", v).apply()
+    }
+
+    /** Not named setAccent: that would clash with the `accent` property's setter on the JVM. */
+    fun applyAccent(argb: Int) {
+        accent = argb
+        settings.edit().putInt("accent", argb).apply()
     }
 
     /** Name and default exam type live on the phone and are shared with the account (and the web app). */

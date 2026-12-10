@@ -39,7 +39,8 @@ sealed interface Route {
     data class ExamEdit(val id: String?) : Route
     data object Configs : Route
     data class ConfigEdit(val id: String?) : Route
-    data object Deadlines : Route
+    /** [focus] (overdue, today, soon or done) opens the list already filtered to that group. */
+    data class Deadlines(val focus: String? = null) : Route
     data object PrayerTimes : Route
     data object About : Route
     /** [date] (yyyy-mm-dd) pre-fills the due date of a new deadline, e.g. from the calendar. */
@@ -176,7 +177,7 @@ private fun Main() {
                         is Route.ExamEdit -> ExamEditScreen(r.id)
                         Route.Configs -> ConfigsScreen()
                         is Route.ConfigEdit -> ConfigEditScreen(r.id)
-                        Route.Deadlines -> DeadlinesScreen()
+                        is Route.Deadlines -> DeadlinesScreen(r.focus)
                         Route.PrayerTimes -> PrayerScreen()
                         is Route.DeadlineEdit -> DeadlineEditScreen(r.id, r.date)
                         Route.About -> AboutScreen()
