@@ -42,7 +42,8 @@ sealed interface Route {
     data object Deadlines : Route
     data object PrayerTimes : Route
     data object About : Route
-    data class DeadlineEdit(val id: String?) : Route
+    /** [date] (yyyy-mm-dd) pre-fills the due date of a new deadline, e.g. from the calendar. */
+    data class DeadlineEdit(val id: String?, val date: String? = null) : Route
 }
 
 class Nav {
@@ -177,7 +178,7 @@ private fun Main() {
                         is Route.ConfigEdit -> ConfigEditScreen(r.id)
                         Route.Deadlines -> DeadlinesScreen()
                         Route.PrayerTimes -> PrayerScreen()
-                        is Route.DeadlineEdit -> DeadlineEditScreen(r.id)
+                        is Route.DeadlineEdit -> DeadlineEditScreen(r.id, r.date)
                         Route.About -> AboutScreen()
                     }
                 }

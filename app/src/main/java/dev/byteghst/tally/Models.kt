@@ -6,6 +6,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
 
@@ -245,6 +246,66 @@ data class Deadline(
             done = j.optString("status", "open") == "done"
         )
     }
+}
+
+// ---------------------------------------------------------------------------
+// Deadline helpers shared by Home, the Deadlines screen and the Calendar
+// ---------------------------------------------------------------------------
+
+enum class DueBucket(val label: String) {
+    Overdue("Overdue"), Today("Today"), Tomorrow("Tomorrow"), Week("This week"), Later("Later"), Done("Done")
+}
+
+fun Deadline.dueDay(): LocalDate? = runCatching { LocalDate.parse(dueDate) }.getOrNull()
+
+/** Open and past its due moment. A deadline without a time is due at 23:59 (see [Deadline.dueAt]). */
+fun Deadline.isOverdue(now: LocalDateTime): Boolean = !done && (dueAt()?.isBefore(now) ?: false)
+
+fun Deadline.bucket(now: LocalDateTime): DueBucket {
+    if (done) return DueBucket.Done
+    val day = dueDay() ?: return DueBucket.Later
+    if (isOverdue(now)) return DueBucket.Overdue
+    val days = ChronoUnit.DAYS.between(now.toLocalDate(), day)
+    return when {
+        days <= 0L -> DueBucket.Today
+        days == 1L -> DueBucket.Tomorrow
+        days <= 7L -> DueBucket.Week
+        else -> DueBucket.Later
+    }
+}
+
+private val SHORT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
+
+fun shortDate(d: LocalDate): String = d.format(SHORT_DATE)
+
+/** "Today, 9:00 PM", "in 3 days . Mon, 14 Dec", "2 days overdue". */
+fun Deadline.dueText(now: LocalDateTime): String {
+    val day = dueDay() ?: return prettyDate(dueDate)
+    val time = dueTime?.let { prettyTime(it) }
+    val days = ChronoUnit.DAYS.between(now.toLocalDate(), day)
+    if (done) return "Due " + shortDate(day) + (time?.let { ", $it" } ?: "")
+    if (isOverdue(now)) {
+        if (days < 0L) {
+            val n = -days
+            return if (n == 1L) "1 day overdue" else "$n days overdue"
+        }
+        val at = dueAt() ?: return "Overdue"
+        val mins = maxOf(ChronoUnit.MINUTES.between(at, now), 1L)
+        return if (mins < 60L) "Overdue by $mins min" else "Overdue by ${mins / 60}h"
+    }
+    return when {
+        days <= 0L -> "Today" + (time?.let { ", $it" } ?: "")
+        days == 1L -> "Tomorrow" + (time?.let { ", $it" } ?: "")
+        days <= 14L -> "in $days days \u00B7 " + shortDate(day) + (time?.let { ", $it" } ?: "")
+        days <= 60L -> "in ${days / 7} weeks \u00B7 " + shortDate(day)
+        else -> prettyDate(dueDate)
+    }
+}
+
+fun prioRank(p: String): Int = when (p) {
+    "high" -> 0
+    "medium" -> 1
+    else -> 2
 }
 
 // ---------------------------------------------------------------------------

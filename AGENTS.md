@@ -56,6 +56,26 @@ old data.
 - Removed the dead `SettingsScreen()` from `Screens.kt` (replaced by `SettingsHub`).
 - Not done: prayer widget on the lock screen, tapping a prayer notification does not deep-link to the prayer screen.
 
+### Deadlines and Calendar polish pass
+
+- Deadline UI now lives in `Deadlines.kt` (row, `DeadlinesScreen`, `DeadlineEditScreen`); the calendar lives in `Calendar.kt`
+  (`CalendarScreen`). Both were removed from `Editors.kt` / `Screens.kt`.
+- `Models.kt` has the shared due logic: `DueBucket`, `Deadline.bucket(now)`, `isOverdue(now)`, `dueText(now)`. A deadline
+  without a time is still due at 23:59 (`dueAt()`). `minuteClock()` (Deadlines.kt) ticks once a minute for overdue state.
+- Deadlines screen: summary card (next due + live `Countdown`, animated Overdue/Today/Next 7 days/Done counts), sticky
+  sections (Overdue, Today, Tomorrow, This week, Later, Done collapsed by default), filter chips (All/Open/High priority/
+  categories), swipe right to complete or reopen and left to delete with an Undo snackbar, tick then strike-through then the
+  row moves into Done. `DeadlineRow` is shared with Home and the calendar; its TalkBack actions are "Mark as done" and "Delete".
+- Calendar: `HorizontalPager` over 250 years of months (always six rows so the height never jumps), one `Map<date, DayInfo>`
+  built per data change/minute (no per-cell scans), up to 3 markers per day (overdue, high priority, exam, deadline) plus
+  "+N", ring for today that stays visible when selected, legend, "Today" pill only when away from the current month,
+  selected-day panel, "Add deadline on this day", and an Upcoming agenda (next 7 days). Selected date is `rememberSaveable`;
+  swiping keeps the day number (clamped) in the new month.
+- `Route.DeadlineEdit(id, date = null)`: `date` pre-fills the due date of a new deadline. The editor has quick date chips,
+  quick time chips (No time, 9 AM ...), a clear-time x, a priority picker coloured by tone, and category chips.
+- Reminders needed no change: `TallyApp` re-plans alarms from `Store.deadlines`, so complete, reopen, edit and delete
+  reschedule or cancel on their own.
+
 ## Rules
 
 - Never change the signing key or applicationId: it would break installing over the previous build.
