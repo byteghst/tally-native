@@ -76,7 +76,7 @@ fun ExamEditScreen(id: String?) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             TField(name, { name = it }, "Exam name")
             ConnectedGroup(
@@ -85,7 +85,7 @@ fun ExamEditScreen(id: String?) {
             )
             if (Store.configs.isNotEmpty()) {
                 SectionLabel("Scoring template")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                     FilterChip(selected = configId == null, onClick = { configId = null }, label = { Text("None") })
                     Store.configs.forEach { c ->
                         FilterChip(
@@ -97,29 +97,29 @@ fun ExamEditScreen(id: String?) {
                 }
             }
             DateField("Date", date, { it?.let { d -> date = d } })
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 TimeField("Starts", start, { start = it }, Modifier.weight(1f))
                 TimeField("Ends", end, { end = it }, Modifier.weight(1f))
             }
             SectionLabel("Marks")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 NumField(mcqCount, { mcqCount = it }, "MCQ count", Modifier.weight(1f))
                 NumField(mcqMarks, { mcqMarks = it }, "Marks each", Modifier.weight(1f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 NumField(wCount, { wCount = it }, "Written count", Modifier.weight(1f))
                 NumField(wMarks, { wMarks = it }, "Marks each", Modifier.weight(1f))
             }
             NumField(negative, { negative = it }, "Negative mark per wrong")
             SectionLabel("Result")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 NumField(correct, { correct = it }, "Correct", Modifier.weight(1f))
                 NumField(wrong, { wrong = it }, "Wrong", Modifier.weight(1f))
                 NumField(unanswered, { unanswered = it }, "Skipped", Modifier.weight(1f))
             }
             NumField(written, { written = it }, "Written marks obtained")
             NumField(manual, { manual = it }, "Manual score override")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 NumField(rank, { rank = it }, "Rank", Modifier.weight(1f))
                 NumField(participants, { participants = it }, "Participants", Modifier.weight(1f))
             }
@@ -184,14 +184,16 @@ fun ConfigsScreen() {
                 text = { Text("New template") },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 onClick = { nav.push(Route.ConfigEdit(null)) },
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             )
         }
     ) {
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             if (Store.configs.isEmpty()) {
                 item { EmptyState("No templates", "A template fills in marks and negative marking when you add an exam.") }
@@ -239,7 +241,7 @@ fun ConfigEditScreen(id: String?) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             TField(name, { name = it }, "Template name")
             NumField(negative, { negative = it }, "Negative mark per wrong")
@@ -248,12 +250,12 @@ fun ConfigEditScreen(id: String?) {
                 Panel(color = tone.container.copy(alpha = 0.45f)) {
                     Text(cap(t), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         NumField(f[ti * 4], { f[ti * 4] = it }, "MCQ count", Modifier.weight(1f))
                         NumField(f[ti * 4 + 1], { f[ti * 4 + 1] = it }, "Marks each", Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         NumField(f[ti * 4 + 2], { f[ti * 4 + 2] = it }, "Written count", Modifier.weight(1f))
                         NumField(f[ti * 4 + 3], { f[ti * 4 + 3] = it }, "Marks each", Modifier.weight(1f))
                     }
@@ -335,14 +337,16 @@ fun DeadlinesScreen() {
                 text = { Text("New deadline") },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 onClick = { nav.push(Route.DeadlineEdit(null)) },
-                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
             )
         }
     ) {
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 110.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             if (list.isEmpty()) item { EmptyState("No deadlines", "Add one and it shows up on Home and the calendar.") }
             items(list, key = { it.id }) { d -> DeadlineRow(d, Modifier.animateItem()) }
@@ -368,7 +372,7 @@ fun DeadlineEditScreen(id: String?) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             TField(title, { title = it }, "Title")
             DateField("Due date", date, { it?.let { d -> date = d } })

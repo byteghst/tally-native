@@ -22,6 +22,9 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected as semSelected
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -51,12 +54,13 @@ fun AuthScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        TallyMark(Modifier.size(132.dp))
+        TallyLogo(132.dp, animated = true, contentDescription = "Tally")
+        Spacer(Modifier.height(Space.m))
         Text("Tally", style = MaterialTheme.typography.displaySmall, color = cs.onSurface)
         Spacer(Modifier.height(2.dp))
         Text("A manual-first exam tracker", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
         Spacer(Modifier.height(28.dp))
-        Panel(corner = 32.dp, padding = 18.dp) {
+        Panel(corner = Radius.xl, padding = Space.m) {
             ConnectedGroup(listOf("Sign in", "Create account"), if (signUp) 1 else 0, { signUp = it == 1; msg = null })
             Spacer(Modifier.height(14.dp))
             TField(email, { email = it }, "Email", keyboard = androidx.compose.ui.text.input.KeyboardType.Email)
@@ -89,6 +93,11 @@ fun AuthScreen() {
                     }
                 }
             )
+            AnimatedVisibility(visible = busy) {
+                Box(Modifier.fillMaxWidth().padding(top = Space.m), contentAlignment = Alignment.Center) {
+                    LoadingLogo(32.dp)
+                }
+            }
         }
     }
 }
@@ -106,7 +115,7 @@ fun ExamRow(e: Exam, onClick: () -> Unit, modifier: Modifier = Modifier) {
     PressSurface(onClick, modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(
-                Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(tone.container),
+                Modifier.clip(RoundedCornerShape(18.dp)).background(tone.container).sizeIn(minWidth = 56.dp, minHeight = 56.dp).padding(horizontal = Space.xxs),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -120,7 +129,9 @@ fun ExamRow(e: Exam, onClick: () -> Unit, modifier: Modifier = Modifier) {
                 Text(
                     cap(e.type) + (e.startTime?.let { " \u00B7 " + prettyTime(it) } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Spacer(Modifier.width(10.dp))
@@ -175,77 +186,96 @@ fun HomeScreen() {
     val best = scored.maxOrNull() ?: 0.0
     val recent = exams.filter { it.hasResult() }.take(3)
     val due = Store.deadlines.filter { !it.done }.take(3)
-    val spin by animateFloatAsState(if (Store.loading) 360f else 0f, tween(900), label = "spin")
+    // First load with nothing on the device yet: show placeholders of the final size instead of a blank screen.
+    val first = Store.loading && !Store.hydrated
 
     ScreenFrame(
         title = greeting(),
         subtitle = Store.email,
+        logo = true,
         actions = {
-            IconButton(onClick = { Store.sync() }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Sync", modifier = Modifier.rotate(spin))
+            IconButton(onClick = { Store.sync() }, enabled = !Store.loading) {
+                Crossfade(targetState = Store.loading, label = "syncIcon") { busy ->
+                    if (busy) LoadingLogo(26.dp) else Icon(Icons.Filled.Refresh, contentDescription = "Sync")
+                }
             }
         }
     ) {
-        LazyColumn(
-            Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item { SyncBanner() }
-            item {
-                if (next != null) {
-                    val t = typeTone(next.type)
-                    PressSurface(
-                        onClick = { nav.push(Route.ExamDetail(next.id)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = cs.primaryContainer,
-                        restCorner = 36.dp,
-                        pressedCorner = 20.dp
-                    ) {
-                        Column(Modifier.padding(22.dp)) {
-                            Text("NEXT EXAM", style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer.copy(alpha = 0.7f))
-                            Spacer(Modifier.height(4.dp))
-                            Text(next.name, style = MaterialTheme.typography.headlineSmall, color = cs.onPrimaryContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Pill(cap(next.type), t.container, t.onContainer)
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    prettyDate(next.date) + (next.startTime?.let { " \u00B7 " + prettyTime(it) } ?: ""),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onPrimaryContainer
-                                )
+        TallyRefreshBox(Modifier.weight(1f)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = Space.m, end = Space.m, top = Space.xxs, bottom = Space.xl),
+                verticalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                if (Store.offline || Store.pending > 0) item(key = "banner") { SyncBanner() }
+                item(key = "next") {
+                    if (first) {
+                        SkeletonBlock(Modifier.fillMaxWidth().height(196.dp), Radius.xl)
+                    } else if (next != null) {
+                        val t = typeTone(next.type)
+                        PressSurface(
+                            onClick = { nav.push(Route.ExamDetail(next.id)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = cs.primary,
+                            restCorner = Radius.xl,
+                            pressedCorner = Radius.m
+                        ) {
+                            Column(Modifier.padding(Space.l)) {
+                                Text("NEXT EXAM", style = MaterialTheme.typography.labelMedium, color = cs.onPrimary.copy(alpha = 0.75f))
+                                Spacer(Modifier.height(Space.xxs))
+                                Text(next.name, style = MaterialTheme.typography.headlineSmall, color = cs.onPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(Space.xs))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Pill(cap(next.type), cs.onPrimary.copy(alpha = 0.16f), cs.onPrimary)
+                                    Spacer(Modifier.width(Space.s))
+                                    Text(
+                                        prettyDate(next.date) + (next.startTime?.let { " \u00B7 " + prettyTime(it) } ?: ""),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(Modifier.height(Space.m))
+                                next.startAt()?.let { Countdown(it, cs.onPrimary, MaterialTheme.typography.displaySmall) }
                             }
-                            Spacer(Modifier.height(14.dp))
-                            next.startAt()?.let { Countdown(it, cs.onPrimaryContainer, MaterialTheme.typography.displaySmall) }
+                        }
+                    } else {
+                        Panel(color = cs.surfaceContainerLow) {
+                            Text("No upcoming exam", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
+                            Spacer(Modifier.height(Space.xxs))
+                            Text("Add one and a live countdown appears here.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                            Spacer(Modifier.height(Space.m))
+                            ExpressiveButton("Add exam", { nav.push(Route.ExamEdit(null)) })
                         }
                     }
-                } else {
-                    Panel(color = cs.surfaceContainerLow) {
-                        Text("No upcoming exam", style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Add one and a live countdown appears here.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                        Spacer(Modifier.height(14.dp))
-                        ExpressiveButton("Add exam", { nav.push(Route.ExamEdit(null)) })
+                }
+                item(key = "prayer") { PrayerCard() }
+                item(key = "stats") {
+                    if (first) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            repeat(3) { SkeletonBlock(Modifier.weight(1f).height(84.dp), Radius.m) }
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            StatTile(exams.size.toDouble(), "Exams", cs.secondaryContainer, cs.onSecondaryContainer, Modifier.weight(1f))
+                            StatTile(avg, "Average", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f), suffix = "%")
+                            StatTile(best, "Best", cs.primaryContainer, cs.onPrimaryContainer, Modifier.weight(1f), suffix = "%")
+                        }
                     }
                 }
-            }
-            item { PrayerCard() }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(exams.size.toDouble(), "Exams", cs.secondaryContainer, cs.onSecondaryContainer, Modifier.weight(1f))
-                    StatTile(avg, "Average", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f), suffix = "%")
-                    StatTile(best, "Best", cs.primaryContainer, cs.onPrimaryContainer, Modifier.weight(1f), suffix = "%")
+                if (first) {
+                    item(key = "skeletons") { SkeletonRows(3) }
                 }
-            }
-            if (recent.isNotEmpty()) {
-                item { SectionLabel("Recent results") }
-                items(recent, key = { it.id }) { e -> ExamRow(e, { nav.push(Route.ExamDetail(e.id)) }, Modifier.animateItem()) }
-            }
-            if (due.isNotEmpty()) {
-                item { SectionLabel("Due soon") }
-                items(due, key = { it.id }) { d -> DeadlineRow(d, Modifier.animateItem()) }
-                item { ExpressiveButton("All deadlines", { nav.push(Route.Deadlines) }, kind = BtnKind.Tonal) }
+                if (recent.isNotEmpty()) {
+                    item(key = "recentLabel") { SectionLabel("Recent results") }
+                    items(recent, key = { "r" + it.id }) { e -> ExamRow(e, { nav.push(Route.ExamDetail(e.id)) }, Modifier.animateItem()) }
+                }
+                if (due.isNotEmpty()) {
+                    item(key = "dueLabel") { SectionLabel("Due soon") }
+                    items(due, key = { "d" + it.id }) { d -> DeadlineRow(d, Modifier.animateItem()) }
+                    item(key = "allDeadlines") { ExpressiveButton("All deadlines", { nav.push(Route.Deadlines) }, kind = BtnKind.Tonal) }
+                }
             }
         }
     }
@@ -261,25 +291,31 @@ fun ExamsScreen() {
     var filter by rememberSaveable { mutableStateOf(0) }
     val all = Store.exams
     val list = if (filter == 0) all else all.filter { it.type == EXAM_TYPES[filter - 1] }
+    val first = Store.loading && !Store.hydrated
     ScreenFrame(
         title = "Exams",
         subtitle = "${all.size} recorded",
+        logo = true,
         actions = {
             TextButton(onClick = { nav.push(Route.Configs) }) { Text("Templates") }
         }
     ) {
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Box(Modifier.padding(horizontal = Space.m, vertical = 6.dp)) {
             ConnectedGroup(listOf("All", "Daily", "Weekly", "Monthly"), filter, { filter = it })
         }
-        LazyColumn(
-            Modifier.weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (list.isEmpty()) {
-                item { EmptyState("Nothing here yet", "Tap New exam to record your first one.") }
+        TallyRefreshBox(Modifier.weight(1f)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = Space.m, end = Space.m, top = Space.xs, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(Space.s)
+            ) {
+                if (first) {
+                    item(key = "skeletons") { SkeletonRows(6) }
+                } else if (list.isEmpty()) {
+                    item(key = "empty") { EmptyState("Nothing here yet", "Tap New exam to record your first one.") }
+                }
+                items(list, key = { it.id }) { e -> ExamRow(e, { nav.push(Route.ExamDetail(e.id)) }, Modifier.animateItem()) }
             }
-            items(list, key = { it.id }) { e -> ExamRow(e, { nav.push(Route.ExamDetail(e.id)) }, Modifier.animateItem()) }
         }
     }
 }
@@ -288,9 +324,17 @@ fun ExamsScreen() {
 fun ExamDetailScreen(id: String) {
     val nav = LocalNav.current
     val cs = MaterialTheme.colorScheme
-    val e = Store.exams.firstOrNull { it.id == id }
+    val live = Store.exams.firstOrNull { it.id == id }
+    val last = remember(id) { arrayOfNulls<Exam>(1) }
+    if (live != null) last[0] = live
+    val e = live ?: last[0]
     if (e == null) {
-        Box(Modifier.fillMaxSize())
+        ScreenFrame(title = "Exam", onBack = { nav.pop() }) {
+            ErrorState(
+                "Exam not found", "It may have been deleted on another device.",
+                actionLabel = "Back", onAction = { nav.pop() }
+            )
+        }
         return
     }
     val sc = e.score()
@@ -305,15 +349,15 @@ fun ExamDetailScreen(id: String) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).padding(bottom = 28.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Pill(cap(e.type), tone.container, tone.onContainer)
                 Pill(cap(e.status), cs.secondaryContainer, cs.onSecondaryContainer)
                 e.startTime?.let { Pill(prettyTime(it) + (e.endTime?.let { x -> " - " + prettyTime(x) } ?: ""), cs.surfaceContainerHighest, cs.onSurfaceVariant) }
             }
             if (e.hasResult()) {
-                Panel(color = cs.surfaceContainerLow, corner = 36.dp, padding = 22.dp) {
+                Panel(color = cs.surfaceContainerLow, corner = Radius.xl, padding = Space.l) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(116.dp), contentAlignment = Alignment.Center) {
                             Donut(((sc.percentage ?: 0.0) / 100.0).toFloat(), cs.surfaceContainerHighest, scoreColor(sc.percentage), Modifier.fillMaxSize())
@@ -336,7 +380,7 @@ fun ExamDetailScreen(id: String) {
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     StatTile((sc.accuracy ?: 0.0), "Accuracy", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f), "%")
                     StatTile((sc.attemptRate ?: 0.0), "Attempted", cs.secondaryContainer, cs.onSecondaryContainer, Modifier.weight(1f), "%")
                 }
@@ -350,9 +394,9 @@ fun ExamDetailScreen(id: String) {
                 }
             } else if (e.status == "upcoming") {
                 e.startAt()?.let { at ->
-                    Panel(color = cs.primaryContainer, corner = 36.dp, padding = 22.dp) {
-                        Text("STARTS IN", style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer.copy(alpha = 0.7f))
-                        Countdown(at, cs.onPrimaryContainer, MaterialTheme.typography.displaySmall)
+                    Panel(color = cs.primary, corner = Radius.xl, padding = Space.l) {
+                        Text("STARTS IN", style = MaterialTheme.typography.labelMedium, color = cs.onPrimary.copy(alpha = 0.75f))
+                        Countdown(at, cs.onPrimary, MaterialTheme.typography.displaySmall)
                     }
                 }
             }
@@ -368,7 +412,7 @@ fun ExamDetailScreen(id: String) {
                     Text(n, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 ExpressiveButton("Edit", { nav.push(Route.ExamEdit(e.id)) }, Modifier.weight(1f))
                 ExpressiveButton("Delete", { confirm = true }, Modifier.weight(1f), kind = BtnKind.Danger)
             }
@@ -418,10 +462,10 @@ fun CalendarScreen() {
     val exams = Store.exams
     val deadlines = Store.deadlines
 
-    ScreenFrame(title = "Calendar", subtitle = month.month.name.lowercase().replaceFirstChar { it.uppercase() } + " " + month.year) {
+    ScreenFrame(logo = true, title = "Calendar", subtitle = month.month.name.lowercase().replaceFirstChar { it.uppercase() } + " " + month.year) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton(onClick = { monthKey = month.minusMonths(1).toString() }) {
@@ -434,7 +478,7 @@ fun CalendarScreen() {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
                 }
             }
-            Panel(color = cs.surfaceContainerLow, corner = 32.dp, padding = 10.dp) {
+            Panel(color = cs.surfaceContainerLow, corner = Radius.l, padding = Space.xs) {
                 Row(Modifier.fillMaxWidth()) {
                     for (h in listOf("S", "S", "M", "T", "W", "T", "F")) {
                         Text(h, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
@@ -446,7 +490,7 @@ fun CalendarScreen() {
                         for (c in 0 until 7) {
                             val dayNo = r * 7 + c - offset + 1
                             if (dayNo < 1 || dayNo > month.lengthOfMonth()) {
-                                Spacer(Modifier.weight(1f).aspectRatio(1f))
+                                Spacer(Modifier.weight(1f).height(48.dp))
                             } else {
                                 val date = month.atDay(dayNo)
                                 val iso = date.toString()
@@ -466,9 +510,14 @@ fun CalendarScreen() {
                                 }
                                 val hasExam = exams.any { it.date == iso }
                                 val hasDue = deadlines.any { it.dueDate == iso && !it.done }
+                                val spoken = prettyDate(iso) + (if (hasExam) ", exam" else "") + (if (hasDue) ", deadline" else "")
                                 Box(
-                                    Modifier.weight(1f).aspectRatio(1f).padding(2.dp).clip(CircleShape).background(bg)
-                                        .clickable { selected = iso },
+                                    Modifier.weight(1f).height(48.dp).clip(CircleShape).clickable { selected = iso }
+                                        .padding(2.dp).clip(CircleShape).background(bg)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = spoken
+                                            this.semSelected = isSel
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -484,14 +533,22 @@ fun CalendarScreen() {
                     }
                 }
             }
-            SectionLabel(prettyDate(selected))
-            val dayExams = exams.filter { it.date == selected }
-            val dayDue = deadlines.filter { it.dueDate == selected }
-            if (dayExams.isEmpty() && dayDue.isEmpty()) {
-                Text("Nothing scheduled.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+            AnimatedContent(
+                targetState = selected,
+                transitionSpec = { fadeIn(tween(200, delayMillis = 60)) togetherWith fadeOut(tween(100)) },
+                label = "dayList"
+            ) { sel ->
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    SectionLabel(prettyDate(sel))
+                    val dayExams = exams.filter { it.date == sel }
+                    val dayDue = deadlines.filter { it.dueDate == sel }
+                    if (dayExams.isEmpty() && dayDue.isEmpty()) {
+                        Text("Nothing scheduled.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = Space.xs))
+                    }
+                    dayExams.forEach { e -> ExamRow(e, { nav.push(Route.ExamDetail(e.id)) }) }
+                    dayDue.forEach { d -> DeadlineRow(d) }
+                }
             }
-            dayExams.forEach { e -> ExamRow(e, { nav.push(Route.ExamDetail(e.id)) }) }
-            dayDue.forEach { d -> DeadlineRow(d) }
         }
     }
 }
@@ -563,21 +620,21 @@ fun InsightsScreen() {
     val accs = Store.exams.filter { it.hasResult() }.mapNotNull { it.score().accuracy }
     val acc = if (accs.isEmpty()) 0.0 else accs.sum() / accs.size
 
-    ScreenFrame(title = "Insights", subtitle = "${Store.exams.size} exams, ${Store.exams.count { it.hasResult() }} with results") {
+    ScreenFrame(logo = true, title = "Insights", subtitle = "${Store.exams.size} exams, ${Store.exams.count { it.hasResult() }} with results") {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             ConnectedGroup(listOf("All", "Daily", "Weekly", "Monthly"), f, { f = it })
             if (values.isEmpty()) {
                 EmptyState("No results yet", "Record scores on your exams and the trend appears here.")
             } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     StatTile(avg, "Average", cs.primaryContainer, cs.onPrimaryContainer, Modifier.weight(1f), "%")
                     StatTile(acc, "Accuracy", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f), "%")
                     StatTile(values.size.toDouble(), "Scored", cs.secondaryContainer, cs.onSecondaryContainer, Modifier.weight(1f))
                 }
-                Panel(color = cs.surfaceContainerLow, corner = 32.dp) {
+                Panel(color = cs.surfaceContainerLow, corner = Radius.l) {
                     Text("Score trend", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                     Spacer(Modifier.height(10.dp))
                     TrendChart(values, Modifier.fillMaxWidth().height(190.dp))

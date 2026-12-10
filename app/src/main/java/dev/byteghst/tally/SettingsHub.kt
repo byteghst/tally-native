@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -41,7 +43,7 @@ private val OFFSETS = listOf(1440 to "1 day", 180 to "3 hours", 60 to "1 hour", 
 
 @Composable
 private fun OffsetChips(selected: List<Int>, onChange: (List<Int>) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
         OFFSETS.forEach { (m, label) ->
             val on = m in selected
             FilterChip(
@@ -56,20 +58,26 @@ private fun OffsetChips(selected: List<Int>, onChange: (List<Int>) -> Unit) {
 @Composable
 private fun SwitchRow(label: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    // The whole row is the switch, so the touch target is the full width and at least 56dp tall.
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = Space.xxs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Spacer(Modifier.width(Space.s))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
 @Composable
 private fun StatusRow(label: String, ok: Boolean, detail: String, action: String? = null, onAction: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(10.dp).background(if (ok) cs.tertiary else cs.error, androidx.compose.foundation.shape.CircleShape)
         )
@@ -92,26 +100,29 @@ fun SettingsHub() {
     var confirm by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
-    var tick by remember { mutableStateOf(0) }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    fun readNotif() = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+    fun readBattery() = ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+    fun readExact() = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() else true
+    var notifOn by remember { mutableStateOf(readNotif()) }
+    var batteryOk by remember { mutableStateOf(readBattery()) }
+    var exactOk by remember { mutableStateOf(readExact()) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifOn = readNotif() }
 
-    // Re-read the system state while this screen is open, so it updates right after the user comes back from system settings.
+    // Re-read the system state while this screen is open so it updates when the user comes back from system settings.
+    // Only the three values are written (and only when they change), so the screen is not recomposed on every poll.
     LaunchedEffect(Unit) {
         while (true) {
             delay(1200)
-            tick++
+            notifOn = readNotif()
+            batteryOk = readBattery()
+            exactOk = readExact()
         }
     }
-    val notifOn = remember(tick) { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
-    val batteryOk = remember(tick) { ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }
-    val exactOk = remember(tick) {
-        if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() else true
-    }
 
-    ScreenFrame(title = "Settings", subtitle = Store.email) {
+    ScreenFrame(title = "Settings", subtitle = Store.email, logo = true) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             SectionLabel("Notifications")
             Panel(color = cs.surfaceContainerLow) {
@@ -244,7 +255,7 @@ fun SettingsHub() {
             }
             SectionLabel("App")
             Panel(color = cs.surfaceContainerLow) {
-                Text("Build ${BuildConfig.BUILD_NUMBER}", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text("Version 1.0.${BuildConfig.BUILD_NUMBER}", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
                 val u = Store.update
                 Text(
                     if (u != null) "Build ${u.build} is available" else "Updates come from GitHub Releases",
@@ -259,6 +270,8 @@ fun SettingsHub() {
                     if (Store.checkingUpdate) "Checking" else "Check for updates",
                     { Store.checkUpdate() }, kind = BtnKind.Tonal, enabled = !Store.checkingUpdate
                 )
+                Spacer(Modifier.height(10.dp))
+                ExpressiveButton("About Tally", { nav.push(Route.About) }, kind = BtnKind.Tonal)
             }
             Spacer(Modifier.height(6.dp))
             ExpressiveButton("Sign out", { confirm = true }, Modifier.fillMaxWidth(), kind = BtnKind.Danger)

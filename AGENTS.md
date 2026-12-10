@@ -61,3 +61,12 @@ old data.
 - Never change the signing key or applicationId: it would break installing over the previous build.
 - Keep animations spring based (`Motion`), play entrance animations once, and avoid per-frame state in lists.
 - Material icons: only `material-icons-core` is a dependency; draw anything else on a Canvas.
+
+## Brand, logo and splash (added with the UI polish pass)
+
+- The mark is four white bars and one orange (#FF5016) slash on black. One tight viewport (x 247-1007, y 315-927 of the 1254 reference canvas, so 760 x 612 units) is used everywhere.
+- Source of truth for every logo drawable and the PNG fallbacks is `tools/gen_assets.py` (needs `shapely` and `pillow`). Re-run it instead of hand-editing `ic_launcher_*`, `ic_stat_tally`, `ic_notif_large`, `ic_splash_logo`, `vd_splash_logo`, `avd_splash` or the `mipmap-*` PNGs. `branding/play-store-512.png` is the Play asset.
+- In Compose use `TallyLogo(size, animated, tint)` (Logo.kt). `tint = null` is brand colours; any tint is a flat silhouette. It skips animation when the system animator duration scale is 0 (`rememberAnimationsEnabled()`).
+- Splash: `androidx.core:core-splashscreen`; `Theme.Tally.Starting` is on the launcher activity. Android 12+ plays `avd_splash`; older versions show the static `ic_splash_logo`. The exit animation is in `MainActivity.onCreate`.
+- Spacing and radii come from `Space` and `Radius` in Ui.kt. Loading placeholders are `SkeletonBlock`/`SkeletonRows`; pull to refresh is `TallyRefreshBox`.
+- Never put the GitHub token used for pushing into the repo or into memory.

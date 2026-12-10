@@ -98,6 +98,21 @@ object Notifier {
         return true
     }
 
+    /** The colour logo on a black tile, shown beside the text; the small icon in the status bar stays flat white. */
+    private fun largeIcon(ctx: Context): android.graphics.Bitmap? = try {
+        androidx.core.content.ContextCompat.getDrawable(ctx, R.drawable.ic_notif_large)
+            ?.let { androidx.core.graphics.drawable.DrawableCompat.wrap(it) }
+            ?.let { d ->
+                val bmp = android.graphics.Bitmap.createBitmap(192, 192, android.graphics.Bitmap.Config.ARGB_8888)
+                val c = android.graphics.Canvas(bmp)
+                d.setBounds(0, 0, 192, 192)
+                d.draw(c)
+                bmp
+            }
+    } catch (e: Exception) {
+        null
+    }
+
     fun post(ctx: Context, channel: String, tag: String, title: String, body: String) {
         val open = PendingIntent.getActivity(
             ctx, tag.hashCode(),
@@ -106,7 +121,8 @@ object Notifier {
         )
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_tally)
-            .setColor(0xFFC8431F.toInt())
+            .setColor(0xFFFF5016.toInt())
+            .setLargeIcon(largeIcon(ctx))
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

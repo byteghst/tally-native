@@ -237,6 +237,8 @@ private fun rememberDay(date: LocalDate, cityName: String): DayPrayers = remembe
 /** The tick circle. [state] is 0 empty, 1 prayed, 2 missed. The tick and the cross are drawn on a Canvas. */
 @Composable
 fun PrayerCheck(state: Int, enabled: Boolean, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, diameter: Dp = 36.dp) {
+    // The circle is `diameter`; the touch target around it is always at least 48dp.
+    val target = if (diameter < 48.dp) 48.dp else diameter
     val cs = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val fill by animateColorAsState(
@@ -249,14 +251,30 @@ fun PrayerCheck(state: Int, enabled: Boolean, description: String, onClick: () -
     )
     val mark by animateFloatAsState(if (state == 0) 0f else 1f, Motion.fastSpatial(), label = "checkMark")
     val ink = if (state == 2) cs.onErrorContainer else cs.onTertiary
+    // A springy pop whenever the tick is added or removed (not on first draw).
+    val pop = remember { Animatable(1f) }
+    val first = remember { booleanArrayOf(true) }
+    LaunchedEffect(state) {
+        if (first[0]) {
+            first[0] = false
+        } else {
+            pop.snapTo(0.82f)
+            pop.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 420f))
+        }
+    }
     Box(
-        modifier.size(diameter).clip(CircleShape).background(fill).alpha(if (enabled) 1f else 0.4f)
+        modifier.requiredSize(target).clip(CircleShape)
             .clickable(enabled = enabled, onClickLabel = description) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             },
         contentAlignment = Alignment.Center
     ) {
+      Box(
+        Modifier.size(diameter).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+            .clip(CircleShape).background(fill).alpha(if (enabled) 1f else 0.4f),
+        contentAlignment = Alignment.Center
+      ) {
         Canvas(Modifier.size(diameter * 0.5f)) {
             val w = size.width
             val h = size.height
@@ -275,6 +293,7 @@ fun PrayerCheck(state: Int, enabled: Boolean, description: String, onClick: () -
                 if (second > 0f) drawLine(ink, b, b + (c - b) * second, sw, StrokeCap.Round)
             }
         }
+      }
     }
 }
 
@@ -337,7 +356,7 @@ fun PrayerCard() {
     val container = if (danger) cs.errorContainer else cs.secondaryContainer
     val ink = if (danger) cs.onErrorContainer else cs.onSecondaryContainer
 
-    Panel(color = container, corner = 36.dp, padding = 22.dp) {
+    Panel(color = container, corner = Radius.xl, padding = Space.l) {
         PrayerHero(view, now, city, ink, ink.copy(alpha = 0.15f), ink)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -380,8 +399,8 @@ fun PrayerScreen() {
 
     ScreenFrame(title = "Prayer", subtitle = "$city \u00B7 Asia/Dhaka", onBack = { nav.pop() }) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             SyncBanner()
             if (danger != null) {
@@ -396,10 +415,10 @@ fun PrayerScreen() {
                     )
                 }
             }
-            Panel(Modifier.entrance(1), color = cs.secondaryContainer, corner = 36.dp, padding = 22.dp) {
+            Panel(Modifier.entrance(1), color = cs.secondaryContainer, corner = Radius.xl, padding = Space.l) {
                 PrayerHero(view, now, city, cs.onSecondaryContainer, cs.onSecondaryContainer.copy(alpha = 0.15f), cs.onSecondaryContainer)
             }
-            Row(Modifier.fillMaxWidth().entrance(2), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().entrance(2), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 StatTile(doneToday.toDouble(), "Prayed today", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f), suffix = "/5")
                 StatTile(streak.toDouble(), if (streak == 1) "Day streak" else "Day streak", cs.primaryContainer, cs.onPrimaryContainer, Modifier.weight(1f))
             }
@@ -515,22 +534,21 @@ private fun PrayerWeekGrid(today: LocalDate, day: DayPrayers, now: Long, days: M
     val cs = MaterialTheme.colorScheme
     val dates = (6 downTo 0).map { today.minusDays(it.toLong()) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.width(52.dp))
+        Spacer(Modifier.width(44.dp))
         Prayer.entries.forEach {
             Text(
                 it.label.take(3), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
                 modifier = Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1
             )
         }
-        Spacer(Modifier.width(34.dp))
+        Spacer(Modifier.width(30.dp))
     }
     dates.forEach { d ->
         val key = d.toString()
         val set = days[key].orEmpty()
         val isToday = d == today
-        Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.width(52.dp)) {
+            Column(Modifier.width(44.dp)) {
                 Text(
                     d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH),
                     style = MaterialTheme.typography.labelMedium, color = if (isToday) cs.primary else cs.onSurface
@@ -549,7 +567,7 @@ private fun PrayerWeekGrid(today: LocalDate, day: DayPrayers, now: Long, days: M
             }
             Text(
                 "${set.size}/5", style = MaterialTheme.typography.labelMedium, color = if (set.size == 5) cs.tertiary else cs.onSurfaceVariant,
-                modifier = Modifier.width(34.dp), textAlign = TextAlign.End
+                modifier = Modifier.width(30.dp), textAlign = TextAlign.End
             )
         }
     }

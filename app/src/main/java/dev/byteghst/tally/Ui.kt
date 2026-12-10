@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
@@ -29,6 +31,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -46,86 +49,105 @@ import java.time.ZoneOffset
 
 // ---------------------------------------------------------------------------
 // Theme: Material 3 Expressive (material3 1.5.x), same engine as PermLens.
-// Two palettes: the hand-tuned persimmon "Tally" scheme, or Material You on Android 12+.
+// Two palettes: the Tally brand scheme (black, white and orange #FF5016, the default),
+// or Material You on Android 12+.
 // ---------------------------------------------------------------------------
 
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFFB93A1B),
+    primary = Color(0xFFD93C0A),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFDBD1),
-    onPrimaryContainer = Color(0xFF3B0900),
-    inversePrimary = Color(0xFFFFB5A0),
-    secondary = Color(0xFF77574E),
+    primaryContainer = Color(0xFFFFDBCF),
+    onPrimaryContainer = Color(0xFF3B0D00),
+    inversePrimary = Color(0xFFFF5016),
+    secondary = Color(0xFF5C5C5C),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFDBCF),
-    onSecondaryContainer = Color(0xFF2C150F),
-    tertiary = Color(0xFF3F6837),
+    secondaryContainer = Color(0xFFEBEBEB),
+    onSecondaryContainer = Color(0xFF1A1A1A),
+    tertiary = Color(0xFF2F6B3C),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFC0F0B0),
-    onTertiaryContainer = Color(0xFF002200),
+    tertiaryContainer = Color(0xFFC6EFCB),
+    onTertiaryContainer = Color(0xFF00210C),
     error = Color(0xFFBA1A1A),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFFFF8F6),
-    onBackground = Color(0xFF231917),
-    surface = Color(0xFFFFF8F6),
-    onSurface = Color(0xFF231917),
-    surfaceVariant = Color(0xFFF5DED8),
-    onSurfaceVariant = Color(0xFF53433F),
-    surfaceTint = Color(0xFFB93A1B),
-    inverseSurface = Color(0xFF392E2B),
-    inverseOnSurface = Color(0xFFFFEDE8),
-    outline = Color(0xFF85736E),
-    outlineVariant = Color(0xFFD8C2BC),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF0A0A0A),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0A0A0A),
+    surfaceVariant = Color(0xFFEDEDED),
+    onSurfaceVariant = Color(0xFF4A4A4A),
+    surfaceTint = Color(0xFFD93C0A),
+    inverseSurface = Color(0xFF121212),
+    inverseOnSurface = Color(0xFFF5F5F5),
+    outline = Color(0xFF767676),
+    outlineVariant = Color(0xFFD6D6D6),
     scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFFFFF8F6),
-    surfaceDim = Color(0xFFE8D6D1),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFE6E6E6),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFF1ED),
-    surfaceContainer = Color(0xFFFCEAE5),
-    surfaceContainerHigh = Color(0xFFF7E4DF),
-    surfaceContainerHighest = Color(0xFFF1DED9)
+    surfaceContainerLow = Color(0xFFF7F7F7),
+    surfaceContainer = Color(0xFFF1F1F1),
+    surfaceContainerHigh = Color(0xFFEBEBEB),
+    surfaceContainerHighest = Color(0xFFE4E4E4)
 )
 
 private val DarkScheme = darkColorScheme(
-    primary = Color(0xFFFFB5A0),
-    onPrimary = Color(0xFF5F1500),
-    primaryContainer = Color(0xFF8C2606),
-    onPrimaryContainer = Color(0xFFFFDBD1),
-    inversePrimary = Color(0xFFB93A1B),
-    secondary = Color(0xFFE7BDB2),
-    onSecondary = Color(0xFF442A22),
-    secondaryContainer = Color(0xFF5D4037),
-    onSecondaryContainer = Color(0xFFFFDBD1),
+    primary = Color(0xFFFF5016),
+    onPrimary = Color(0xFF000000),
+    primaryContainer = Color(0xFF4A1A09),
+    onPrimaryContainer = Color(0xFFFFDBCF),
+    inversePrimary = Color(0xFFD93C0A),
+    secondary = Color(0xFFC9C9C9),
+    onSecondary = Color(0xFF1A1A1A),
+    secondaryContainer = Color(0xFF262626),
+    onSecondaryContainer = Color(0xFFF2F2F2),
     tertiary = Color(0xFFA5D395),
     onTertiary = Color(0xFF0F3909),
-    tertiaryContainer = Color(0xFF265120),
+    tertiaryContainer = Color(0xFF1F3F1A),
     onTertiaryContainer = Color(0xFFC0F0B0),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF1A110F),
-    onBackground = Color(0xFFF1DFDA),
-    surface = Color(0xFF1A110F),
-    onSurface = Color(0xFFF1DFDA),
-    surfaceVariant = Color(0xFF53433F),
-    onSurfaceVariant = Color(0xFFD8C2BC),
-    surfaceTint = Color(0xFFFFB5A0),
-    inverseSurface = Color(0xFFF1DFDA),
-    inverseOnSurface = Color(0xFF392E2B),
-    outline = Color(0xFFA08C87),
-    outlineVariant = Color(0xFF53433F),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF2F2F2),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFF2F2F2),
+    surfaceVariant = Color(0xFF262626),
+    onSurfaceVariant = Color(0xFFB8B8B8),
+    surfaceTint = Color(0xFFFF5016),
+    inverseSurface = Color(0xFFF2F2F2),
+    inverseOnSurface = Color(0xFF1A1A1A),
+    outline = Color(0xFF7A7A7A),
+    outlineVariant = Color(0xFF2E2E2E),
     scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFF423733),
-    surfaceDim = Color(0xFF1A110F),
-    surfaceContainerLowest = Color(0xFF140C0A),
-    surfaceContainerLow = Color(0xFF231917),
-    surfaceContainer = Color(0xFF271D1B),
-    surfaceContainerHigh = Color(0xFF322825),
-    surfaceContainerHighest = Color(0xFF3D3230)
+    surfaceBright = Color(0xFF2A2A2A),
+    surfaceDim = Color(0xFF000000),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0A0A0A),
+    surfaceContainer = Color(0xFF111111),
+    surfaceContainerHigh = Color(0xFF1A1A1A),
+    surfaceContainerHighest = Color(0xFF242424)
 )
+
+/** One spacing scale for every screen. */
+object Space {
+    val xxs = 4.dp
+    val xs = 8.dp
+    val s = 12.dp
+    val m = 16.dp
+    val l = 24.dp
+    val xl = 32.dp
+}
+
+/** One corner-radius scale: small chips and fields, cards, big cards. */
+object Radius {
+    val s = 12.dp
+    val m = 20.dp
+    val l = 28.dp
+    val xl = 36.dp
+}
 
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -156,11 +178,15 @@ internal val BodyFont = FontFamily(
     Font(R.font.figtree, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
 )
 
+// The fonts have no Bengali glyphs, so those characters come from the system font. Keeping the half-leading
+// (Trim.None) and centring the line stops their taller marks being cut off in tight line boxes.
+private val TallLineStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
+
 private fun TextStyle.body(weight: FontWeight? = null): TextStyle =
-    copy(fontFamily = BodyFont, fontWeight = weight ?: fontWeight)
+    copy(fontFamily = BodyFont, fontWeight = weight ?: fontWeight, lineHeightStyle = TallLineStyle)
 
 private fun TextStyle.heading(weight: FontWeight): TextStyle =
-    copy(fontFamily = HeadingFont, fontWeight = weight)
+    copy(fontFamily = HeadingFont, fontWeight = weight, lineHeightStyle = TallLineStyle)
 
 private val AppTypography: Typography = Typography().let { t ->
     t.copy(
@@ -221,8 +247,10 @@ object Motion {
 
 /** Spring fade + slide-up, played once when the element first appears. */
 fun Modifier.entrance(index: Int): Modifier = composed {
-    val a = remember { Animatable(0f) }
+    val motion = rememberAnimationsEnabled()
+    val a = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(Unit) {
+        if (!motion) return@LaunchedEffect
         delay(if (index < 10) index * 45L else 0L)
         a.animateTo(1f, Motion.spatial())
     }
@@ -283,6 +311,7 @@ fun ScreenFrame(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     subtitle: String? = null,
+    logo: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
     body: @Composable ColumnScope.() -> Unit
@@ -304,6 +333,8 @@ fun ScreenFrame(
                         FilledTonalIconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
+                    } else if (logo) {
+                        TallyLogo(30.dp, modifier = Modifier.padding(start = Space.m, end = Space.xxs))
                     }
                 },
                 actions = actions,
@@ -329,8 +360,8 @@ fun PressSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    restCorner: Dp = 24.dp,
-    pressedCorner: Dp = 12.dp,
+    restCorner: Dp = Radius.m,
+    pressedCorner: Dp = Radius.s,
     content: @Composable () -> Unit
 ) {
     val src = remember { MutableInteractionSource() }
@@ -359,11 +390,11 @@ fun PressSurface(
 fun Panel(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    corner: Dp = 28.dp,
-    padding: Dp = 18.dp,
+    corner: Dp = Radius.l,
+    padding: Dp = Space.m,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(corner), color = color) {
+    Surface(modifier = modifier.fillMaxWidth().animateContentSize(), shape = RoundedCornerShape(corner), color = color) {
         Column(Modifier.padding(padding), content = content)
     }
 }
@@ -448,7 +479,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(start = 8.dp, top = 12.dp, bottom = 4.dp)
+        modifier = modifier.padding(start = Space.xs, top = Space.s, bottom = Space.xxs)
     )
 }
 
@@ -459,7 +490,8 @@ fun Pill(text: String, container: Color, content: Color, modifier: Modifier = Mo
             text,
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = Space.s, vertical = 6.dp)
         )
     }
 }
@@ -470,10 +502,10 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        TallyMark(Modifier.size(84.dp))
-        Spacer(Modifier.height(16.dp))
+        TallyLogo(88.dp, animated = true)
+        Spacer(Modifier.height(Space.m))
         Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(Space.xxs))
         Text(
             body,
             style = MaterialTheme.typography.bodyMedium,
@@ -481,6 +513,122 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
+}
+
+/** Something went wrong or something is missing: a muted, flat logo, a short message and an optional retry. */
+@Composable
+fun ErrorState(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = Space.l),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        TallyLogo(72.dp, tint = cs.outline)
+        Spacer(Modifier.height(Space.m))
+        Text(title, style = MaterialTheme.typography.titleLarge, color = cs.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(Space.xxs))
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(Space.m))
+            ExpressiveButton(actionLabel, onAction, kind = BtnKind.Tonal)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Skeletons: shimmering placeholders with the same size as the real content, so nothing jumps when data arrives.
+// ---------------------------------------------------------------------------
+
+fun Modifier.shimmer(): Modifier = composed {
+    val cs = MaterialTheme.colorScheme
+    val base = cs.surfaceContainerHigh
+    val glow = cs.surfaceContainerHighest
+    val motion = rememberAnimationsEnabled()
+    val phase = if (motion) {
+        rememberInfiniteTransition(label = "shimmer").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing)),
+            label = "shimmerPhase"
+        )
+    } else {
+        null
+    }
+    drawBehind {
+        val w = size.width.coerceAtLeast(1f)
+        val x = w * (-1f + 3f * (phase?.value ?: 0.5f))
+        drawRect(Brush.linearGradient(listOf(base, glow, base), start = Offset(x, 0f), end = Offset(x + w, 0f)))
+    }
+}
+
+@Composable
+fun SkeletonBlock(modifier: Modifier = Modifier, corner: Dp = Radius.s) {
+    Box(modifier.clip(RoundedCornerShape(corner)).shimmer())
+}
+
+/** Same footprint as ExamRow and DeadlineRow. */
+@Composable
+fun SkeletonRow(modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.m)).background(cs.surfaceContainerLow).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SkeletonBlock(Modifier.size(56.dp), 18.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            SkeletonBlock(Modifier.fillMaxWidth(0.6f).height(16.dp), 8.dp)
+            Spacer(Modifier.height(Space.xs))
+            SkeletonBlock(Modifier.fillMaxWidth(0.35f).height(12.dp), 6.dp)
+        }
+    }
+}
+
+@Composable
+fun SkeletonRows(count: Int, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        repeat(count) { SkeletonRow() }
+    }
+}
+
+/** Pull-to-refresh whose indicator is the Tally logo; it loops while a sync is running. */
+@Composable
+fun TallyRefreshBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val state = rememberPullToRefreshState()
+    val loading = Store.loading
+    PullToRefreshBox(
+        isRefreshing = loading,
+        onRefresh = { Store.sync() },
+        modifier = modifier,
+        state = state,
+        indicator = {
+            Box(
+                Modifier.align(Alignment.TopCenter).graphicsLayer {
+                    val f = if (loading) 1f else state.distanceFraction
+                    translationY = f.coerceIn(0f, 1.3f) * 64.dp.toPx() - size.height
+                    alpha = f.coerceIn(0f, 1f)
+                }
+            ) {
+                Surface(shape = CircleShape, color = cs.surfaceContainerHigh, shadowElevation = 3.dp) {
+                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        TallyLogo(28.dp, animated = loading, loop = loading, contentDescription = if (loading) "Syncing" else null)
+                    }
+                }
+            }
+        }
+    ) { content() }
+}
+
+@Composable
+fun TallyDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(modifier.padding(vertical = Space.xxs), thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** Big number tile with a count-up animation. */
@@ -497,11 +645,11 @@ fun StatTile(
     LaunchedEffect(value) { target = value.toFloat() }
     val v by animateFloatAsState(target, tween(700, easing = FastOutSlowInEasing), label = "stat")
     Column(
-        modifier.clip(RoundedCornerShape(26.dp)).background(container).padding(vertical = 16.dp, horizontal = 10.dp),
+        modifier.clip(RoundedCornerShape(Radius.m)).background(container).padding(vertical = Space.m, horizontal = Space.xs),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(num(v.toDouble()) + suffix, color = content, style = MaterialTheme.typography.headlineMedium, maxLines = 1)
-        Text(label, color = content.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(num(v.toDouble()) + suffix, color = content, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = content.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -516,42 +664,6 @@ fun Donut(fraction: Float, track: Color, color: Color, modifier: Modifier = Modi
         val sz = Size(size.width - sw, size.height - sw)
         drawArc(track, 0f, 360f, false, topLeft = Offset(inset, inset), size = sz, style = Stroke(sw))
         drawArc(color, -90f, 360f * p.value, false, topLeft = Offset(inset, inset), size = sz, style = Stroke(sw, cap = StrokeCap.Round))
-    }
-}
-
-/** The Tally mark: four strokes and the slash that closes the five. Draws itself in on first show. */
-@Composable
-fun TallyMark(
-    modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary,
-    accent: Color = MaterialTheme.colorScheme.tertiary
-) {
-    val p = remember { List(5) { Animatable(0f) } }
-    LaunchedEffect(Unit) {
-        p.forEachIndexed { i, a ->
-            launch {
-                delay(i * 140L)
-                a.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
-            }
-        }
-    }
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val sw = w * 0.09f
-        for (i in 0..3) {
-            val x = w * (0.2f + i * 0.2f)
-            val top = h * 0.15f
-            val bot = h * 0.85f
-            drawLine(color, Offset(x, top), Offset(x, top + (bot - top) * p[i].value), sw, StrokeCap.Round)
-        }
-        val d = p[4].value
-        drawLine(
-            accent,
-            Offset(w * 0.08f, h * 0.72f),
-            Offset(w * 0.08f + w * 0.84f * d, h * 0.72f - h * 0.44f * d),
-            sw, StrokeCap.Round
-        )
     }
 }
 
@@ -596,7 +708,7 @@ fun ToastHost(modifier: Modifier = Modifier) {
     ) {
         val cs = MaterialTheme.colorScheme
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(Radius.m),
             color = cs.inverseSurface,
             contentColor = cs.inverseOnSurface,
             shadowElevation = 6.dp
@@ -632,7 +744,7 @@ fun TField(
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(Radius.m),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = cs.surfaceContainerHigh,
             unfocusedContainerColor = cs.surfaceContainerHigh,
@@ -655,11 +767,11 @@ private fun FieldBox(label: String, value: String, onClick: () -> Unit, modifier
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = RoundedCornerShape(Radius.m),
         color = cs.surfaceContainerHigh
     ) {
-        Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = Space.m, top = 10.dp, bottom = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                 Text(value, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface)

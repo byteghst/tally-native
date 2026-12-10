@@ -53,6 +53,10 @@ object Store {
         private set
 
     var loading by mutableStateOf(false)
+
+    /** True once the lists came from the device copy or a finished sync, so an empty list is real, not "still loading". */
+    var hydrated by mutableStateOf(false)
+        private set
     var offline by mutableStateOf(false)
     var pending by mutableStateOf(0)
     var themeMode by mutableStateOf(0) // 0 system, 1 light, 2 dark
@@ -74,6 +78,7 @@ object Store {
         email = Api.session?.email ?: ""
         if (signedIn) {
             loadCache()
+            if (exams.isNotEmpty() || deadlines.isNotEmpty() || configs.isNotEmpty()) hydrated = true
             loadOutbox()
             sync()
             checkUpdate(silent = true)
@@ -104,7 +109,7 @@ object Store {
         signedIn = true
         email = Api.session?.email ?: ""
         exams = emptyList(); configs = emptyList(); deadlines = emptyList()
-        prayerDays = emptyMap(); prayerLoaded = false
+        prayerDays = emptyMap(); prayerLoaded = false; hydrated = false
         outbox.clear(); saveOutbox(); pending = 0
         sync()
         checkUpdate(silent = true)
@@ -182,6 +187,7 @@ object Store {
             offline = true
         } finally {
             loading = false
+            hydrated = true
             if (Api.session == null) signedIn = false
         }
     }

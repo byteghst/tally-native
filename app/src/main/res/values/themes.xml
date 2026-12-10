@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Tally" parent="android:Theme.DeviceDefault.Light.NoActionBar" />
+    <style name="Theme.Tally" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/tally_window</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Shown by the system while the app starts, then swapped for Theme.Tally (core-splashscreen). -->
+    <style name="Theme.Tally.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/tally_black</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="windowSplashScreenAnimationDuration">900</item>
+        <item name="postSplashScreenTheme">@style/Theme.Tally</item>
+    </style>
 </resources>
