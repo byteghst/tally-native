@@ -147,7 +147,7 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
 - Any new analysis screen must add `actions = { ReportButton(...) }` and a section in `Report.build`.
 - The prayer log only holds `PRAYER_HISTORY_DAYS` (60) days and today is not counted, so older months cannot be reported.
 - Fonts: the report uses Technor if `app/src/main/assets/fonts/technor_regular.ttf` (and `technor_bold.ttf`) exist,
-  otherwise Figtree. The Technor files are not in the repo yet; drop them in and the next build picks them up.
+  otherwise Figtree. The Technor files are bundled in that folder.
 - The report layout follows the owner's rule for monthly analysis reports (Technor font, "Tally." wordmark without the
   logo icon, colourful + black-and-white versions). It was written without the original September 2026 PDF in hand,
   so compare it with that template and adjust spacing/section order if needed.
