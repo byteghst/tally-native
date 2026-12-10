@@ -163,6 +163,10 @@ object Notifier {
         if (Api.session == null) return // signed out: never show someone else's data
         if (kind == "prayer-end" && Store.isPrayed(ref)) return // already prayed: no "time is running out"
         if (!firstTime(ctx, "$kind:$ref:${fireAt / 60_000}")) return
+        if (kind == "exam-eve" || kind == "brief") {
+            post(ctx, CH_REMINDERS, "$kind:$ref", title, body.orEmpty())
+            return
+        }
         if (body != null) {
             val channel = if (kind == "prohibited") CH_PROHIBITED else CH_PRAYER
             post(ctx, channel, "$kind:$ref", title, body)
@@ -196,6 +200,14 @@ object NotifPrefs {
     var deadline by mutableStateOf(listOf(1440, 60))
         private set
 
+    /** 8 PM the evening before each upcoming exam. On unless switched off (same default as the web app). */
+    var eveningBefore by mutableStateOf(true)
+        private set
+
+    /** 8 AM on days that have an exam. */
+    var morningBriefing by mutableStateOf(true)
+        private set
+
     private fun read(key: String, def: String): List<Int> =
         p.getString(key, def).orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.sortedDescending()
 
@@ -203,6 +215,54 @@ object NotifPrefs {
         p = ctx.getSharedPreferences("tally_notif_prefs", Context.MODE_PRIVATE)
         exam = read("exam", "1440,60")
         deadline = read("deadline", "1440,60")
+        eveningBefore = p.getBoolean("evening", true)
+        morningBriefing = p.getBoolean("morning", true)
+    }
+
+    fun updateEvening(on: Boolean) {
+        eveningBefore = on
+        p.edit().putBoolean("evening", on).putBoolean("briefing_dirty", true).apply()
+        uploadBriefing()
+    }
+
+    fun updateMorning(on: Boolean) {
+        morningBriefing = on
+        p.edit().putBoolean("morning", on).putBoolean("briefing_dirty", true).apply()
+        uploadBriefing()
+    }
+
+    private fun uploadBriefing() {
+        Store.scope.launch {
+            try {
+                if (Api.session == null) return@launch
+                SettingsCloud.patchIn(
+                    "notificationPrefs",
+                    JSONObject().put("examEveningBefore", eveningBefore).put("morningBriefing", morningBriefing)
+                )
+                p.edit().putBoolean("briefing_dirty", false).apply()
+            } catch (e: Exception) {
+                // Stays marked as unsent and goes up on the next sync.
+            }
+        }
+    }
+
+    /** Takes the two switches from the account unless this phone has a change that has not gone up yet. */
+    suspend fun pull() {
+        if (p.getBoolean("briefing_dirty", false)) {
+            uploadBriefing()
+            return
+        }
+        val n = runCatching { SettingsCloud.fetch() }.getOrNull()?.optJSONObject("notificationPrefs") ?: return
+        val e = p.edit()
+        if (n.has("examEveningBefore")) {
+            eveningBefore = n.optBoolean("examEveningBefore", true)
+            e.putBoolean("evening", eveningBefore)
+        }
+        if (n.has("morningBriefing")) {
+            morningBriefing = n.optBoolean("morningBriefing", true)
+            e.putBoolean("morning", morningBriefing)
+        }
+        e.apply()
     }
 
     fun updateExam(l: List<Int>) {
@@ -264,6 +324,32 @@ object Reminders {
         }
         if (Api.session != null) {
             for (e in exams) if (e.status == "upcoming" && e.startTime != null) add("exam", e.id, e.name, e.startAt(), NotifPrefs.exam)
+            // Automatic extras, planned two weeks / one week ahead and rebuilt on every change.
+            val horizon = now + 14 * 86_400_000L
+            if (NotifPrefs.eveningBefore) {
+                for (e in exams) {
+                    if (e.status != "upcoming") continue
+                    val day = runCatching { LocalDate.parse(e.date) }.getOrNull() ?: continue
+                    val fire = day.minusDays(1).atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+                    if (fire <= now || fire > horizon) continue
+                    val at = e.startTime?.let { " at " + prettyTime(it) }.orEmpty()
+                    val startMs = e.startAt()?.atZone(zone)?.toInstant()?.toEpochMilli() ?: fire
+                    items.add(Item("eve:${e.id}".hashCode(), fire, "exam-eve", e.id, "Tomorrow: ${e.name}", startMs, cap(e.type) + " exam" + at))
+                }
+            }
+            if (NotifPrefs.morningBriefing) {
+                for (i in 0 until 7) {
+                    val day = LocalDate.now(zone).plusDays(i.toLong())
+                    val fire = day.atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
+                    if (fire <= now) continue
+                    val today = exams.filter { it.status == "upcoming" && it.date == day.toString() }.sortedBy { it.startTime ?: "99" }
+                    if (today.isEmpty()) continue
+                    val first = today[0]
+                    val at = first.startTime?.let { " at " + prettyTime(it) }.orEmpty()
+                    val body = if (today.size == 1) "Exam: ${first.name}$at" else "${today.size} exams today, first: ${first.name}$at"
+                    items.add(Item("brief:$day".hashCode(), fire, "brief", day.toString(), "Today on Tally", fire, body))
+                }
+            }
             for (d in deadlines) {
                 if (d.done) continue
                 val anchor = runCatching {

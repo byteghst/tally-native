@@ -224,6 +224,7 @@ object Store {
                 saveCache()
                 refreshPrayerLog()
                 pullProfile()
+                NotifPrefs.pull()
             }
             offline = false
         } catch (e: HttpFail) {

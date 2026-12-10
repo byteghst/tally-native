@@ -176,6 +176,12 @@ fun SettingsHub() {
             Panel(color = cs.surfaceContainerLow) {
                 OffsetChips(NotifPrefs.exam) { NotifPrefs.updateExam(it) }
             }
+            SectionLabel("Exam heads-up")
+            Panel(color = cs.surfaceContainerLow) {
+                SwitchRow("Evening before", "8:00 PM the night before each exam", NotifPrefs.eveningBefore) { NotifPrefs.updateEvening(it) }
+                Spacer(Modifier.height(6.dp))
+                SwitchRow("Morning briefing", "8:00 AM on days with an exam", NotifPrefs.morningBriefing) { NotifPrefs.updateMorning(it) }
+            }
             SectionLabel("Remind me before deadlines")
             Panel(color = cs.surfaceContainerLow) {
                 OffsetChips(NotifPrefs.deadline) { NotifPrefs.updateDeadline(it) }

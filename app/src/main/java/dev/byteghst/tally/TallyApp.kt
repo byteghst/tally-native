@@ -15,7 +15,8 @@ class TallyApp : Application() {
         val prayerDays: Map<String, Set<String>>,
         val prayerCity: String,
         val prayerFlags: Int,
-        val signedIn: Boolean
+        val signedIn: Boolean,
+        val briefing: Int
     )
 
     override fun onCreate() {
@@ -32,7 +33,8 @@ class TallyApp : Application() {
             snapshotFlow {
                 Snap(
                     Store.exams, Store.deadlines, NotifPrefs.exam, NotifPrefs.deadline,
-                    Store.prayerDays, PrayerPrefs.city, PrayerPrefs.flags, Store.signedIn
+                    Store.prayerDays, PrayerPrefs.city, PrayerPrefs.flags, Store.signedIn,
+                    (if (NotifPrefs.eveningBefore) 1 else 0) + (if (NotifPrefs.morningBriefing) 2 else 0)
                 )
             }.collectLatest { s ->
                 delay(400)

@@ -17,9 +17,22 @@ object SettingsCloud {
     }
 
     suspend fun patch(changes: JSONObject) {
-        val s = Api.session ?: return
         val data = fetch()
         for (k in changes.keys()) data.put(k, changes.get(k))
+        save(data)
+    }
+
+    /** Like [patch], but changes keys inside one nested object (such as "notificationPrefs"). */
+    suspend fun patchIn(section: String, changes: JSONObject) {
+        val data = fetch()
+        val inner = data.optJSONObject(section) ?: JSONObject()
+        for (k in changes.keys()) inner.put(k, changes.get(k))
+        data.put(section, inner)
+        save(data)
+    }
+
+    private suspend fun save(data: JSONObject) {
+        val s = Api.session ?: return
         val row = JSONObject().put("user_id", s.userId).put("data", data)
         Api.rest("POST", "app_settings", row.toString(), "resolution=merge-duplicates,return=minimal")
     }
