@@ -1,0 +1,489 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package dev.byteghst.tally
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+private fun shortDate(iso: String): String =
+    runCatching { LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("d MMM", Locale.US)) }.getOrDefault(iso)
+
+/** Fade + rise entrance, staggered by index. Uses graphicsLayer so layout never jumps. */
+@Composable
+private fun Reveal(index: Int, content: @Composable () -> Unit) {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(index * 70L)
+        a.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+    }
+    Box(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 36.dp.toPx() }) { content() }
+}
+
+@Composable
+private fun animatedNum(target: Double): Double {
+    var t by remember { mutableStateOf(0f) }
+    LaunchedEffect(target) { t = target.toFloat() }
+    val v by animateFloatAsState(t, tween(900, easing = FastOutSlowInEasing), label = "num")
+    return v.toDouble()
+}
+
+@Composable
+private fun CardTitle(title: String, sub: String? = null) {
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.padding(bottom = Space.s)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+        if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hero
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun HeroCard(avg: Double, values: List<Double>) {
+    val cs = MaterialTheme.colorScheme
+    val shown = animatedNum(avg)
+    val recent = values.takeLast(3)
+    val before = if (values.size >= 4) values.dropLast(3).takeLast(3) else emptyList()
+    val delta: Double? = if (before.isNotEmpty()) recent.average() - before.average() else null
+    val verdict = when {
+        avg >= 75 -> "Crushing it"
+        avg >= 50 && (delta ?: 0.0) >= 0 -> "Climbing steadily"
+        avg >= 50 -> "Holding on"
+        else -> "Room to grow"
+    }
+    val sub = when {
+        delta == null -> "Keep recording results to see your momentum."
+        delta >= 0 -> "Your last ${recent.size} exams are ahead of the ones before."
+        else -> "Your last ${recent.size} dipped a little. Bounce back next one."
+    }
+    val on = cs.onPrimaryContainer
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.xl))
+            .background(Brush.linearGradient(listOf(cs.primaryContainer, cs.tertiaryContainer)))
+            .padding(Space.l)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+                Box(Modifier.size(118.dp), contentAlignment = Alignment.Center) {
+                    Donut((avg / 100.0).toFloat().coerceIn(0f, 1f), on.copy(alpha = 0.14f), cs.primary, Modifier.fillMaxSize(), 13.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(num(shown) + "%", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = on, maxLines = 1)
+                        Text("average", style = MaterialTheme.typography.labelSmall, color = on.copy(alpha = 0.75f))
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+                    Text(verdict, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = on)
+                    Text(sub, style = MaterialTheme.typography.bodyMedium, color = on.copy(alpha = 0.85f))
+                }
+            }
+            if (delta != null) {
+                val up = delta >= 0
+                Pill(
+                    (if (up) "\u25B2 +" else "\u25BC ") + num(delta) + " pts vs earlier",
+                    (if (up) scoreColor(90.0) else scoreColor(10.0)).copy(alpha = 0.25f),
+                    on
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Trend chart: smooth curve, zones, scrub to inspect
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun TrendCard(scored: List<Pair<Exam, Double>>) {
+    val cs = MaterialTheme.colorScheme
+    val values = scored.map { it.second }
+    val n = values.size
+    var sel by remember(n) { mutableStateOf(n - 1) }
+    val si = sel.coerceIn(0, n - 1)
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(values) {
+        reveal.snapTo(0f)
+        reveal.animateTo(1f, tween(1200, easing = FastOutSlowInEasing))
+    }
+    val measurer = rememberTextMeasurer()
+    val lineA = cs.primary
+    val lineB = cs.tertiary
+    val grid = cs.outlineVariant
+    val labelColor = cs.onSurfaceVariant
+    val surface = cs.surfaceContainerLow
+    val good = scoreColor(90.0)
+    val mid = scoreColor(60.0)
+    val bad = scoreColor(10.0)
+
+    Panel(color = cs.surfaceContainerLow, corner = Radius.l) {
+        CardTitle("Score trend", "Touch or drag on the chart to inspect any exam")
+        AnimatedContent(
+            targetState = si,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            label = "selected"
+        ) { i ->
+            val e = scored[i.coerceIn(0, n - 1)]
+            val v = e.second
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(e.first.name, style = MaterialTheme.typography.titleSmall, color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shortDate(e.first.date) + " \u00B7 " + cap(e.first.type), style = MaterialTheme.typography.bodySmall, color = labelColor)
+                }
+                Text(num(v) + "%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = scoreColor(v))
+            }
+        }
+        Spacer(Modifier.height(Space.s))
+        Canvas(
+            Modifier.fillMaxWidth().height(210.dp)
+                .pointerInput(n) {
+                    val pad = 24.dp.toPx()
+                    detectTapGestures { o ->
+                        sel = if (n <= 1) 0 else (((o.x - pad) / (size.width - 2 * pad)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
+                    }
+                }
+                .pointerInput(n) {
+                    val pad = 24.dp.toPx()
+                    detectHorizontalDragGestures(
+                        onDragStart = { o ->
+                            sel = if (n <= 1) 0 else (((o.x - pad) / (size.width - 2 * pad)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
+                        }
+                    ) { change, _ ->
+                        sel = if (n <= 1) 0 else (((change.position.x - pad) / (size.width - 2 * pad)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
+                    }
+                }
+        ) {
+            val w = size.width
+            val h = size.height
+            val padL = 30.dp.toPx()
+            val padR = 18.dp.toPx()
+            val padT = 12.dp.toPx()
+            val padB = 26.dp.toPx()
+            val minV = minOf(0.0, values.minOrNull() ?: 0.0)
+            val maxV = maxOf(100.0, values.maxOrNull() ?: 100.0)
+            val plotW = w - padL - padR
+            fun yOf(v: Double): Float = padT + (h - padT - padB) * (1f - ((v - minV) / (maxV - minV)).toFloat())
+            val xs = FloatArray(n) { i -> if (n <= 1) padL + plotW / 2f else padL + plotW * i / (n - 1).toFloat() }
+            val ys = FloatArray(n) { i -> yOf(values[i]) }
+
+            // colour zones
+            val top = yOf(maxV)
+            val y75 = yOf(75.0)
+            val y50 = yOf(50.0)
+            val bottom = yOf(minV)
+            drawRect(good.copy(alpha = 0.07f), Offset(padL, top), Size(plotW, y75 - top))
+            drawRect(mid.copy(alpha = 0.06f), Offset(padL, y75), Size(plotW, y50 - y75))
+            drawRect(bad.copy(alpha = 0.06f), Offset(padL, y50), Size(plotW, bottom - y50))
+
+            // grid + y labels
+            val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
+            val labelStyle = TextStyle(color = labelColor, fontSize = 10.sp)
+            for (g in listOf(0.0, 25.0, 50.0, 75.0, 100.0)) {
+                val y = yOf(g)
+                drawLine(grid, Offset(padL, y), Offset(w - padR, y), 1.dp.toPx(), pathEffect = dash)
+                val lay = measurer.measure(num(g), labelStyle)
+                drawText(lay, topLeft = Offset(2.dp.toPx(), y - lay.size.height / 2f))
+            }
+
+            // x labels
+            if (n >= 2) {
+                val l1 = measurer.measure(shortDate(scored[0].first.date), labelStyle)
+                val l2 = measurer.measure(shortDate(scored[n - 1].first.date), labelStyle)
+                val ly = h - padB + 8.dp.toPx()
+                drawText(l1, topLeft = Offset((xs[0] - l1.size.width / 2f).coerceAtLeast(0f), ly))
+                drawText(l2, topLeft = Offset((xs[n - 1] - l2.size.width / 2f).coerceAtMost(w - l2.size.width), ly))
+            }
+
+            val brush = Brush.horizontalGradient(listOf(lineA, lineB), startX = padL, endX = (w - padR).coerceAtLeast(padL + 1f))
+            val stroke = Stroke(3.5f.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+            clipRect(0f, 0f, w * reveal.value, h) {
+                if (n >= 2) {
+                    val line = Path()
+                    for (i in 0 until n) {
+                        if (i == 0) line.moveTo(xs[0], ys[0]) else {
+                            val mx = (xs[i - 1] + xs[i]) / 2f
+                            line.cubicTo(mx, ys[i - 1], mx, ys[i], xs[i], ys[i])
+                        }
+                    }
+                    val fill = Path()
+                    fill.addPath(line)
+                    fill.lineTo(xs[n - 1], bottom)
+                    fill.lineTo(xs[0], bottom)
+                    fill.close()
+                    drawPath(fill, Brush.verticalGradient(listOf(lineA.copy(alpha = 0.32f), lineA.copy(alpha = 0f)), startY = padT, endY = bottom))
+                    drawPath(line, brush, style = stroke)
+                }
+                for (i in 0 until n) {
+                    val c = if (values[i] >= 75) good else if (values[i] >= 50) mid else bad
+                    drawCircle(surface, 6.5f.dp.toPx(), Offset(xs[i], ys[i]))
+                    drawCircle(c, 4.5f.dp.toPx(), Offset(xs[i], ys[i]))
+                }
+            }
+
+            // selection marker
+            if (reveal.value > 0.95f) {
+                val v = values[si]
+                val c = if (v >= 75) good else if (v >= 50) mid else bad
+                drawLine(c.copy(alpha = 0.5f), Offset(xs[si], ys[si]), Offset(xs[si], bottom), 1.5f.dp.toPx(), pathEffect = dash)
+                drawCircle(c.copy(alpha = 0.2f), 17.dp.toPx(), Offset(xs[si], ys[si]))
+                drawCircle(surface, 9.dp.toPx(), Offset(xs[si], ys[si]))
+                drawCircle(c, 6.5f.dp.toPx(), Offset(xs[si], ys[si]))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Recent form bars
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun FormBar(value: Double, label: String, index: Int) {
+    val cs = MaterialTheme.colorScheme
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(value) { go = true }
+    val frac by animateFloatAsState(
+        if (go) (value / 100.0).toFloat().coerceIn(0.02f, 1f) else 0f,
+        tween(700, delayMillis = index * 70, easing = FastOutSlowInEasing), label = "bar"
+    )
+    val c = scoreColor(value)
+    Column(Modifier.width(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(num(value), style = MaterialTheme.typography.labelSmall, color = c, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.height(110.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            Box(
+                Modifier.fillMaxWidth().fillMaxHeight(frac)
+                    .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                    .background(Brush.verticalGradient(listOf(c, c.copy(alpha = 0.45f))))
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun FormCard(scored: List<Pair<Exam, Double>>) {
+    val cs = MaterialTheme.colorScheme
+    val last = scored.takeLast(8)
+    Panel(color = cs.surfaceContainerLow, corner = Radius.l) {
+        CardTitle("Recent form", "Your last ${last.size} exams, newest on the right")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+            last.forEachIndexed { i, p ->
+                FormBar(p.second, runCatching { LocalDate.parse(p.first.date).dayOfMonth.toString() }.getOrDefault(""), i)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Bands, meters, rings
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun BandsCard(values: List<Double>) {
+    val cs = MaterialTheme.colorScheme
+    val strong = values.count { it >= 75 }
+    val okay = values.count { it >= 50 && it < 75 }
+    val weak = values.count { it < 50 }
+    val cStrong = scoreColor(90.0)
+    val cOk = scoreColor(60.0)
+    val cWeak = scoreColor(10.0)
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(values) { go = true }
+    val grow by animateFloatAsState(if (go) 1f else 0.001f, tween(900, easing = FastOutSlowInEasing), label = "bands")
+    Panel(color = cs.surfaceContainerLow, corner = Radius.l) {
+        CardTitle("Score bands", "How your results are spread")
+        Row(
+            Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(50)).background(cs.surfaceContainerHighest),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (strong > 0) Box(Modifier.weight(strong * grow).fillMaxHeight().background(cStrong))
+            if (okay > 0) Box(Modifier.weight(okay * grow).fillMaxHeight().background(cOk))
+            if (weak > 0) Box(Modifier.weight(weak * grow).fillMaxHeight().background(cWeak))
+        }
+        Spacer(Modifier.height(Space.s))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            BandKey(cStrong, "Strong 75+", strong)
+            BandKey(cOk, "Okay 50-75", okay)
+            BandKey(cWeak, "Weak <50", weak)
+        }
+    }
+}
+
+@Composable
+private fun BandKey(color: Color, label: String, count: Int) {
+    val cs = MaterialTheme.colorScheme
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(6.dp))
+            Text(count.toString(), style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun MeterRow(label: String, value: Double, index: Int) {
+    val cs = MaterialTheme.colorScheme
+    var go by remember { mutableStateOf(false) }
+    LaunchedEffect(value) { go = true }
+    val frac by animateFloatAsState(
+        if (go) (value / 100.0).toFloat().coerceIn(0f, 1f) else 0f,
+        tween(800, delayMillis = index * 90, easing = FastOutSlowInEasing), label = "meter"
+    )
+    val c = scoreColor(value)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(label, Modifier.width(66.dp), style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
+        Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(50)).background(cs.surfaceContainerHighest)) {
+            Box(
+                Modifier.fillMaxWidth(frac).fillMaxHeight().clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(c.copy(alpha = 0.55f), c)))
+            )
+        }
+        Text(num(value) + "%", Modifier.width(52.dp), style = MaterialTheme.typography.labelLarge, color = c, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun RingStat(label: String, value: Double, color: Color, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val shown = animatedNum(value)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+            Donut((value / 100.0).toFloat().coerceIn(0f, 1f), cs.surfaceContainerHighest, color, Modifier.fillMaxSize(), 11.dp)
+            Text(num(shown) + "%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun HighLow(title: String, value: Double, name: String, color: Color, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val shown = animatedNum(value)
+    Column(
+        modifier.clip(RoundedCornerShape(Radius.m))
+            .background(Brush.verticalGradient(listOf(color.copy(alpha = 0.24f), cs.surfaceContainerLow)))
+            .padding(Space.m)
+    ) {
+        Text(title, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+        Text(num(shown) + "%", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = color)
+        Text(name, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Screen
+// ---------------------------------------------------------------------------
+
+@Composable
+fun InsightsScreen() {
+    val cs = MaterialTheme.colorScheme
+    var f by rememberSaveable { mutableStateOf(0) }
+    val scored = Store.exams
+        .filter { it.hasResult() && (f == 0 || it.type == EXAM_TYPES[f - 1]) }
+        .sortedBy { it.date }
+        .mapNotNull { e -> e.score().percentage?.let { e to it } }
+    val values = scored.map { it.second }
+    val avg = if (values.isEmpty()) 0.0 else values.sum() / values.size
+    val hi = scored.maxByOrNull { it.second }
+    val lo = scored.minByOrNull { it.second }
+    val accs = scored.mapNotNull { it.first.score().accuracy }
+    val acc = if (accs.isEmpty()) 0.0 else accs.sum() / accs.size
+    val rates = scored.mapNotNull { it.first.score().attemptRate }
+    val rate = if (rates.isEmpty()) 0.0 else rates.sum() / rates.size
+    val byType = EXAM_TYPES.mapNotNull { t ->
+        val v = scored.filter { it.first.type == t }.map { it.second }
+        if (v.isEmpty()) null else cap(t) to v.average()
+    }
+    val bestRank = scored.mapNotNull { it.first.rank }.minOrNull()
+
+    ScreenFrame(logo = true, title = "Insights", subtitle = "${Store.exams.size} exams, ${Store.exams.count { it.hasResult() }} with results") {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.m)
+        ) {
+            ConnectedGroup(listOf("All", "Daily", "Weekly", "Monthly"), f, { f = it })
+            if (values.isEmpty()) {
+                EmptyState("No results yet", "Record scores on your exams and the trend appears here.")
+            } else {
+                Reveal(0) { HeroCard(avg, values) }
+                Reveal(1) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        StatTile(values.size.toDouble(), "Scored", cs.secondaryContainer, cs.onSecondaryContainer, Modifier.weight(1f))
+                        StatTile(hi?.second ?: 0.0, "Top score", cs.primaryContainer, cs.onPrimaryContainer, Modifier.weight(1f), "%")
+                        if (bestRank != null) {
+                            StatTile(bestRank.toDouble(), "Best rank", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f))
+                        } else {
+                            StatTile(acc, "Accuracy", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f), "%")
+                        }
+                    }
+                }
+                Reveal(2) { TrendCard(scored) }
+                if (values.size >= 2) Reveal(3) { FormCard(scored) }
+                Reveal(4) {
+                    Panel(color = cs.surfaceContainerLow, corner = Radius.l) {
+                        CardTitle("Precision", "How carefully you answer")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            RingStat("Accuracy", acc, cs.tertiary, Modifier.weight(1f))
+                            RingStat("Attempted", rate, cs.secondary, Modifier.weight(1f))
+                        }
+                    }
+                }
+                Reveal(5) { BandsCard(values) }
+                if (f == 0 && byType.size >= 2) {
+                    Reveal(6) {
+                        Panel(color = cs.surfaceContainerLow, corner = Radius.l) {
+                            CardTitle("By exam type", "Average score for each kind")
+                            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                                byType.forEachIndexed { i, p -> MeterRow(p.first, p.second, i) }
+                            }
+                        }
+                    }
+                }
+                if (hi != null && lo != null && scored.size >= 2) {
+                    Reveal(7) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            HighLow("Highest", hi.second, hi.first.name, scoreColor(90.0), Modifier.weight(1f))
+                            HighLow("Lowest", lo.second, lo.first.name, scoreColor(10.0), Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
