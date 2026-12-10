@@ -199,7 +199,7 @@ private fun examSection(pen: Pen, inp: ReportInput, ym: YearMonth) {
     pen.para(verdict + trend)
 
     if (values.size >= 2) {
-        pen.sub("Score trend")
+        pen.sub("Score trend", 210f)
         pen.lineChart(values, scored.map { dayLabel(LocalDate.parse(it.first.date)) })
     }
 
@@ -208,11 +208,11 @@ private fun examSection(pen: Pen, inp: ReportInput, ym: YearMonth) {
         if (v.isEmpty()) null else Triple(cap(t), v.average(), v.size)
     }
     if (byType.isNotEmpty()) {
-        pen.sub("Average by exam type")
+        pen.sub("Average by exam type", 40f + 24f * byType.size)
         byType.forEach { (label, a, n) -> pen.bar("$label ($n)", a / 100.0, num(a) + "%", pctColor(pal, a)) }
     }
 
-    pen.sub("Score bands")
+    pen.sub("Score bands", 100f)
     val total = values.size.toDouble()
     val strong = values.count { it >= 75 }
     val okay = values.count { it >= 50 && it < 75 }
@@ -221,16 +221,18 @@ private fun examSection(pen: Pen, inp: ReportInput, ym: YearMonth) {
     pen.bar("50% to 74%", okay / total, okay.toString(), pal.mid)
     pen.bar("Below 50%", weak / total, weak.toString(), pal.bad)
 
-    pen.sub("All exams")
+    pen.sub("All exams", 110f)
+    val showRank = scored.any { it.first.rank != null }
     val rows = scored.map { (e, p) ->
         val s = e.score()
-        listOf(dayLabel(LocalDate.parse(e.date)), e.name, cap(e.type), num(s.finalScore) + "/" + num(s.total), num(p) + "%", e.rank?.toString() ?: "-")
+        val base = listOf(dayLabel(LocalDate.parse(e.date)), e.name, cap(e.type), num(s.finalScore) + "/" + num(s.total), num(p) + "%")
+        if (showRank) base + (e.rank?.toString() ?: "-") else base
     }
     pen.table(
-        listOf("Date", "Exam", "Type", "Score", "%", "Rank"),
-        listOf(0.9f, 3.2f, 1.1f, 1.4f, 0.9f, 0.8f),
+        if (showRank) listOf("Date", "Exam", "Type", "Score", "%", "Rank") else listOf("Date", "Exam", "Type", "Score", "%"),
+        if (showRank) listOf(0.9f, 3.7f, 0.9f, 1.5f, 0.9f, 0.7f) else listOf(0.9f, 4.0f, 0.9f, 1.5f, 0.9f),
         rows,
-        rightCols = setOf(3, 4, 5),
+        rightCols = if (showRank) setOf(3, 4, 5) else setOf(3, 4),
         emCol = 4,
         em = scored.map { pctColor(pal, it.second) }
     )
@@ -279,14 +281,14 @@ private fun prayerSection(pen: Pen, inp: ReportInput, ym: YearMonth) {
         val n = days.count { inp.prayerDays[it.toString()]?.contains(p.id) == true }
         Triple(p, n, n * 100.0 / days.size)
     }
-    pen.sub("By prayer")
+    pen.sub("By prayer", 150f)
     perPrayer.forEach { (p, n, pp) -> pen.bar(p.label, pp / 100.0, "$n/${days.size}", pctColor(pal, pp)) }
 
     val byDow = DayOfWeek.values().mapNotNull { dow ->
         val ds = days.filter { it.dayOfWeek == dow }
         if (ds.isEmpty()) null else Triple(dow, ds.size, ds.sumOf { counts[it] ?: 0 } * 100.0 / (ds.size * 5))
     }
-    pen.sub("By day of the week")
+    pen.sub("By day of the week", 200f)
     byDow.forEach { (dow, _, pp) ->
         pen.bar(dow.getDisplayName(TextStyle.FULL, Locale.ENGLISH), pp / 100.0, num(pp) + "%", pctColor(pal, pp))
     }
@@ -304,12 +306,12 @@ private fun prayerSection(pen: Pen, inp: ReportInput, ym: YearMonth) {
     }
     if (sb.isNotEmpty()) pen.para(sb.toString().trim())
 
-    pen.sub("Month calendar")
+    pen.sub("Month calendar", 330f)
     pen.heat(ym, counts, range.first, range.second)
 
     val weak = days.filter { (counts[it] ?: 0) < 5 }.sortedWith(compareBy<LocalDate>({ counts[it] ?: 0 }, { it })).take(8)
     if (weak.isNotEmpty()) {
-        pen.sub("Days to improve")
+        pen.sub("Days to improve", 120f)
         pen.table(
             listOf("Date", "Done", "Missed"),
             listOf(1.4f, 0.8f, 3f),
@@ -399,6 +401,7 @@ private class Pen(val bw: Boolean, private val title: String, private val month:
             textSize = size
             this.color = color
             textAlign = align
+            wordSpacing = size * 0.2f
             typeface = if (bold) RptFonts.bold else RptFonts.regular
             if (bold && RptFonts.variable) fontVariationSettings = "'wght' 700"
         }
@@ -451,7 +454,7 @@ private class Pen(val bw: Boolean, private val title: String, private val month:
     }
 
     fun section(t: String, note: String? = null) {
-        need(56f)
+        need(120f)
         y += 10f
         cv.drawRect(m, y, m + 4f, y + 18f, fill(pal.accent))
         cv.drawText(t, m + 12f, y + 14f, paint(14f, true))
@@ -459,8 +462,8 @@ private class Pen(val bw: Boolean, private val title: String, private val month:
         y += 30f
     }
 
-    fun sub(t: String) {
-        need(44f)
+    fun sub(t: String, keep: Float = 100f) {
+        need(keep)
         y += 6f
         cv.drawText(t, m, y + 11f, paint(11f, true, pal.sub))
         y += 20f
@@ -503,7 +506,7 @@ private class Pen(val bw: Boolean, private val title: String, private val month:
     }
 
     fun tiles(items: List<Tile>) {
-        val n = items.size.coerceAtLeast(1)
+        val n = maxOf(items.size, 4)
         val gap = 10f
         val tw = (cw - gap * (n - 1)) / n
         need(74f)
