@@ -5,7 +5,6 @@ package dev.byteghst.tally
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -136,18 +135,26 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
         reveal.snapTo(0f)
         reveal.animateTo(1f, tween(1200, easing = FastOutSlowInEasing))
     }
+    val scroll = rememberScrollState()
+    LaunchedEffect(n) {
+        delay(150)
+        scroll.animateScrollTo(scroll.maxValue, tween(700, easing = FastOutSlowInEasing))
+    }
     val measurer = rememberTextMeasurer()
     val lineA = cs.primary
     val lineB = cs.tertiary
-    val grid = cs.outlineVariant
+    val grid = cs.outlineVariant.copy(alpha = 0.6f)
     val labelColor = cs.onSurfaceVariant
     val surface = cs.surfaceContainerLow
     val good = scoreColor(90.0)
     val mid = scoreColor(60.0)
     val bad = scoreColor(10.0)
+    val minV = minOf(0.0, values.minOrNull() ?: 0.0)
+    val maxV = maxOf(100.0, values.maxOrNull() ?: 100.0)
+    val chartH = 220.dp
 
     Panel(color = cs.surfaceContainerLow, corner = Radius.l) {
-        CardTitle("Score trend", "Touch or drag on the chart to inspect any exam")
+        CardTitle("Score trend", "Tap a point to inspect, swipe sideways to scroll")
         AnimatedContent(
             targetState = si,
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
@@ -164,101 +171,102 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
             }
         }
         Spacer(Modifier.height(Space.s))
-        Canvas(
-            Modifier.fillMaxWidth().height(210.dp)
-                .pointerInput(n) {
-                    val pad = 24.dp.toPx()
-                    detectTapGestures { o ->
-                        sel = if (n <= 1) 0 else (((o.x - pad) / (size.width - 2 * pad)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
-                    }
+        Row(Modifier.fillMaxWidth()) {
+            // fixed y-axis labels
+            Canvas(Modifier.width(30.dp).height(chartH)) {
+                val h = size.height
+                val padT = 14.dp.toPx()
+                val padB = 30.dp.toPx()
+                val labelStyle = TextStyle(color = labelColor, fontSize = 10.sp)
+                for (g in listOf(0.0, 25.0, 50.0, 75.0, 100.0)) {
+                    val y = padT + (h - padT - padB) * (1f - ((g - minV) / (maxV - minV)).toFloat())
+                    val lay = measurer.measure(num(g), labelStyle)
+                    drawText(lay, topLeft = Offset(size.width - lay.size.width - 4.dp.toPx(), y - lay.size.height / 2f))
                 }
-                .pointerInput(n) {
-                    val pad = 24.dp.toPx()
-                    detectHorizontalDragGestures(
-                        onDragStart = { o ->
-                            sel = if (n <= 1) 0 else (((o.x - pad) / (size.width - 2 * pad)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
+            }
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val step = 54.dp
+                val chartW = maxOf(maxWidth, step * (n - 1).coerceAtLeast(0) + 44.dp)
+                Box(Modifier.horizontalScroll(scroll)) {
+                    Canvas(
+                        Modifier.width(chartW).height(chartH)
+                            .pointerInput(n) {
+                                val padX = 22.dp.toPx()
+                                detectTapGestures { o ->
+                                    val inner = size.width - 2 * padX
+                                    sel = if (n <= 1) 0 else (((o.x - padX) / inner) * (n - 1)).roundToInt().coerceIn(0, n - 1)
+                                }
+                            }
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        val padX = 22.dp.toPx()
+                        val padT = 14.dp.toPx()
+                        val padB = 30.dp.toPx()
+                        val plotW = w - 2 * padX
+                        fun yOf(v: Double): Float = padT + (h - padT - padB) * (1f - ((v - minV) / (maxV - minV)).toFloat())
+                        val xs = FloatArray(n) { i -> if (n <= 1) w / 2f else padX + plotW * i / (n - 1).toFloat() }
+                        val ys = FloatArray(n) { i -> yOf(values[i]) }
+
+                        val top = yOf(maxV)
+                        val y75 = yOf(75.0)
+                        val y50 = yOf(50.0)
+                        val bottom = yOf(minV)
+                        drawRect(good.copy(alpha = 0.06f), Offset(0f, top), Size(w, y75 - top))
+                        drawRect(mid.copy(alpha = 0.05f), Offset(0f, y75), Size(w, y50 - y75))
+                        drawRect(bad.copy(alpha = 0.05f), Offset(0f, y50), Size(w, bottom - y50))
+
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 10f))
+                        for (g in listOf(0.0, 25.0, 50.0, 75.0, 100.0)) {
+                            val y = yOf(g)
+                            drawLine(grid, Offset(0f, y), Offset(w, y), 0.6f.dp.toPx(), pathEffect = dash)
                         }
-                    ) { change, _ ->
-                        sel = if (n <= 1) 0 else (((change.position.x - pad) / (size.width - 2 * pad)) * (n - 1)).roundToInt().coerceIn(0, n - 1)
-                    }
-                }
-        ) {
-            val w = size.width
-            val h = size.height
-            val padL = 30.dp.toPx()
-            val padR = 18.dp.toPx()
-            val padT = 12.dp.toPx()
-            val padB = 26.dp.toPx()
-            val minV = minOf(0.0, values.minOrNull() ?: 0.0)
-            val maxV = maxOf(100.0, values.maxOrNull() ?: 100.0)
-            val plotW = w - padL - padR
-            fun yOf(v: Double): Float = padT + (h - padT - padB) * (1f - ((v - minV) / (maxV - minV)).toFloat())
-            val xs = FloatArray(n) { i -> if (n <= 1) padL + plotW / 2f else padL + plotW * i / (n - 1).toFloat() }
-            val ys = FloatArray(n) { i -> yOf(values[i]) }
 
-            // colour zones
-            val top = yOf(maxV)
-            val y75 = yOf(75.0)
-            val y50 = yOf(50.0)
-            val bottom = yOf(minV)
-            drawRect(good.copy(alpha = 0.07f), Offset(padL, top), Size(plotW, y75 - top))
-            drawRect(mid.copy(alpha = 0.06f), Offset(padL, y75), Size(plotW, y50 - y75))
-            drawRect(bad.copy(alpha = 0.06f), Offset(padL, y50), Size(plotW, bottom - y50))
+                        val labelStyle = TextStyle(color = labelColor, fontSize = 10.sp)
+                        val selStyle = TextStyle(color = cs.onSurface, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        for (i in 0 until n) {
+                            val lay = measurer.measure(shortDate(scored[i].first.date), if (i == si) selStyle else labelStyle)
+                            val lx = (xs[i] - lay.size.width / 2f).coerceIn(0f, w - lay.size.width)
+                            drawText(lay, topLeft = Offset(lx, h - padB + 10.dp.toPx()))
+                        }
 
-            // grid + y labels
-            val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
-            val labelStyle = TextStyle(color = labelColor, fontSize = 10.sp)
-            for (g in listOf(0.0, 25.0, 50.0, 75.0, 100.0)) {
-                val y = yOf(g)
-                drawLine(grid, Offset(padL, y), Offset(w - padR, y), 1.dp.toPx(), pathEffect = dash)
-                val lay = measurer.measure(num(g), labelStyle)
-                drawText(lay, topLeft = Offset(2.dp.toPx(), y - lay.size.height / 2f))
-            }
+                        val brush = Brush.horizontalGradient(listOf(lineA, lineB), startX = padX, endX = (w - padX).coerceAtLeast(padX + 1f))
+                        val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-            // x labels
-            if (n >= 2) {
-                val l1 = measurer.measure(shortDate(scored[0].first.date), labelStyle)
-                val l2 = measurer.measure(shortDate(scored[n - 1].first.date), labelStyle)
-                val ly = h - padB + 8.dp.toPx()
-                drawText(l1, topLeft = Offset((xs[0] - l1.size.width / 2f).coerceAtLeast(0f), ly))
-                drawText(l2, topLeft = Offset((xs[n - 1] - l2.size.width / 2f).coerceAtMost(w - l2.size.width), ly))
-            }
+                        clipRect(0f, 0f, w * reveal.value, h) {
+                            if (n >= 2) {
+                                val line = Path()
+                                for (i in 0 until n) {
+                                    if (i == 0) line.moveTo(xs[0], ys[0]) else {
+                                        val mx = (xs[i - 1] + xs[i]) / 2f
+                                        line.cubicTo(mx, ys[i - 1], mx, ys[i], xs[i], ys[i])
+                                    }
+                                }
+                                val fill = Path()
+                                fill.addPath(line)
+                                fill.lineTo(xs[n - 1], bottom)
+                                fill.lineTo(xs[0], bottom)
+                                fill.close()
+                                drawPath(fill, Brush.verticalGradient(listOf(lineA.copy(alpha = 0.22f), lineA.copy(alpha = 0f)), startY = padT, endY = bottom))
+                                drawPath(line, brush, style = stroke)
+                            }
+                            for (i in 0 until n) {
+                                val c = if (values[i] >= 75) good else if (values[i] >= 50) mid else bad
+                                drawCircle(surface, 4.5f.dp.toPx(), Offset(xs[i], ys[i]))
+                                drawCircle(c, 3.dp.toPx(), Offset(xs[i], ys[i]))
+                            }
+                        }
 
-            val brush = Brush.horizontalGradient(listOf(lineA, lineB), startX = padL, endX = (w - padR).coerceAtLeast(padL + 1f))
-            val stroke = Stroke(3.5f.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-            clipRect(0f, 0f, w * reveal.value, h) {
-                if (n >= 2) {
-                    val line = Path()
-                    for (i in 0 until n) {
-                        if (i == 0) line.moveTo(xs[0], ys[0]) else {
-                            val mx = (xs[i - 1] + xs[i]) / 2f
-                            line.cubicTo(mx, ys[i - 1], mx, ys[i], xs[i], ys[i])
+                        if (reveal.value > 0.95f) {
+                            val v = values[si]
+                            val c = if (v >= 75) good else if (v >= 50) mid else bad
+                            drawLine(c.copy(alpha = 0.45f), Offset(xs[si], ys[si]), Offset(xs[si], bottom), 1.dp.toPx(), pathEffect = dash)
+                            drawCircle(c.copy(alpha = 0.18f), 13.dp.toPx(), Offset(xs[si], ys[si]))
+                            drawCircle(surface, 6.5f.dp.toPx(), Offset(xs[si], ys[si]))
+                            drawCircle(c, 4.5f.dp.toPx(), Offset(xs[si], ys[si]))
                         }
                     }
-                    val fill = Path()
-                    fill.addPath(line)
-                    fill.lineTo(xs[n - 1], bottom)
-                    fill.lineTo(xs[0], bottom)
-                    fill.close()
-                    drawPath(fill, Brush.verticalGradient(listOf(lineA.copy(alpha = 0.32f), lineA.copy(alpha = 0f)), startY = padT, endY = bottom))
-                    drawPath(line, brush, style = stroke)
                 }
-                for (i in 0 until n) {
-                    val c = if (values[i] >= 75) good else if (values[i] >= 50) mid else bad
-                    drawCircle(surface, 6.5f.dp.toPx(), Offset(xs[i], ys[i]))
-                    drawCircle(c, 4.5f.dp.toPx(), Offset(xs[i], ys[i]))
-                }
-            }
-
-            // selection marker
-            if (reveal.value > 0.95f) {
-                val v = values[si]
-                val c = if (v >= 75) good else if (v >= 50) mid else bad
-                drawLine(c.copy(alpha = 0.5f), Offset(xs[si], ys[si]), Offset(xs[si], bottom), 1.5f.dp.toPx(), pathEffect = dash)
-                drawCircle(c.copy(alpha = 0.2f), 17.dp.toPx(), Offset(xs[si], ys[si]))
-                drawCircle(surface, 9.dp.toPx(), Offset(xs[si], ys[si]))
-                drawCircle(c, 6.5f.dp.toPx(), Offset(xs[si], ys[si]))
             }
         }
     }
