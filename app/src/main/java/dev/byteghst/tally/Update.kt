@@ -4,8 +4,19 @@ import org.json.JSONObject
 
 class UpdateInfo(val build: Int, val url: String, val notes: String)
 
+private const val REPO = "https://github.com/byteghst/tally-native"
+
 /** Compares this build with the newest `build-N` GitHub release; returns null when up to date. */
 suspend fun fetchUpdate(): UpdateInfo? {
+    // Primary: redirect lookup (no rate limit). The APK name is deterministic: Tally-build-N.apk.
+    try {
+        val tag = Api.latestTag()
+        val n = tag.removePrefix("build-").toIntOrNull() ?: return null
+        if (n <= BuildConfig.BUILD_NUMBER) return null
+        return UpdateInfo(n, "$REPO/releases/download/$tag/Tally-$tag.apk", "")
+    } catch (e: Exception) {
+        // fall through to the API
+    }
     val j = JSONObject(Api.latestRelease())
     val tag = j.optString("tag_name", "")
     val n = tag.removePrefix("build-").toIntOrNull() ?: return null

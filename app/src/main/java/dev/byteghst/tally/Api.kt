@@ -157,6 +157,25 @@ object Api {
         r.second
     }
 
+    /** Build tag of the newest release (e.g. "build-12"), read from the releases/latest redirect.
+     *  Not subject to the GitHub API rate limit, which mobile networks hit easily. */
+    suspend fun latestTag(): String = withContext(Dispatchers.IO) {
+        val c = URL("https://github.com/byteghst/tally-native/releases/latest")
+            .openConnection() as HttpURLConnection
+        try {
+            c.instanceFollowRedirects = false
+            c.requestMethod = "HEAD"
+            c.connectTimeout = 10000
+            c.readTimeout = 15000
+            c.setRequestProperty("User-Agent", "Tally-Android")
+            val loc = c.getHeaderField("Location")
+            if (c.responseCode !in 300..399 || loc == null) throw HttpFail(c.responseCode, "")
+            loc.substringAfter("/tag/", "").ifEmpty { throw HttpFail(c.responseCode, "no tag") }
+        } finally {
+            c.disconnect()
+        }
+    }
+
     suspend fun latestRelease(): String = withContext(Dispatchers.IO) {
         val c = URL("https://api.github.com/repos/byteghst/tally-native/releases/latest")
             .openConnection() as HttpURLConnection
@@ -164,6 +183,7 @@ object Api {
             c.connectTimeout = 10000
             c.readTimeout = 15000
             c.setRequestProperty("Accept", "application/vnd.github+json")
+            c.setRequestProperty("User-Agent", "Tally-Android")
             if (c.responseCode !in 200..299) throw HttpFail(c.responseCode, "")
             c.inputStream.bufferedReader().use { it.readText() }
         } finally {
