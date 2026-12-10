@@ -31,7 +31,30 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import androidx.compose.ui.geometry.CornerRadius
+
+private fun diamondPath(cx: Float, cy: Float, r: Float): Path = Path().apply {
+    moveTo(cx, cy - r); lineTo(cx + r, cy); lineTo(cx, cy + r); lineTo(cx - r, cy); close()
+}
+
+private fun starPath(cx: Float, cy: Float, r: Float): Path = Path().apply {
+    for (k in 0 until 10) {
+        val a = (-90.0 + k * 36.0) * PI / 180.0
+        val rr = if (k % 2 == 0) r else r * 0.45f
+        val x = cx + (rr * cos(a)).toFloat()
+        val y = cy + (rr * sin(a)).toFloat()
+        if (k == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+private fun triDownPath(cx: Float, cy: Float, r: Float): Path = Path().apply {
+    moveTo(cx - r, cy - r * 0.8f); lineTo(cx + r, cy - r * 0.8f); lineTo(cx, cy + r); close()
+}
 
 private fun shortDate(iso: String): String =
     runCatching { LocalDate.parse(iso).format(DateTimeFormatter.ofPattern("d MMM", Locale.US)) }.getOrDefault(iso)
@@ -152,6 +175,9 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
     val minV = minOf(0.0, values.minOrNull() ?: 0.0)
     val maxV = maxOf(100.0, values.maxOrNull() ?: 100.0)
     val chartH = 220.dp
+    val hiIdx = values.indices.maxByOrNull { values[it] } ?: -1
+    val loIdx = values.indices.minByOrNull { values[it] } ?: -1
+    val showLow = n >= 2 && loIdx != hiIdx && values[loIdx] < values[hiIdx]
 
     Panel(color = cs.surfaceContainerLow, corner = Radius.l) {
         CardTitle("Score trend", "Tap a point to inspect, swipe sideways to scroll")
@@ -231,16 +257,13 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
                         }
 
                         val brush = Brush.horizontalGradient(listOf(lineA, lineB), startX = padX, endX = (w - padX).coerceAtLeast(padX + 1f))
-                        val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        val stroke = Stroke(1.6f.dp.toPx(), cap = StrokeCap.Butt, join = StrokeJoin.Miter, miter = 10f)
 
                         clipRect(0f, 0f, w * reveal.value, h) {
                             if (n >= 2) {
                                 val line = Path()
                                 for (i in 0 until n) {
-                                    if (i == 0) line.moveTo(xs[0], ys[0]) else {
-                                        val mx = (xs[i - 1] + xs[i]) / 2f
-                                        line.cubicTo(mx, ys[i - 1], mx, ys[i], xs[i], ys[i])
-                                    }
+                                    if (i == 0) line.moveTo(xs[0], ys[0]) else line.lineTo(xs[i], ys[i])
                                 }
                                 val fill = Path()
                                 fill.addPath(line)
@@ -251,9 +274,41 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
                                 drawPath(line, brush, style = stroke)
                             }
                             for (i in 0 until n) {
+                                if (i == hiIdx || (showLow && i == loIdx)) continue
                                 val c = if (values[i] >= 75) good else if (values[i] >= 50) mid else bad
-                                drawCircle(surface, 4.5f.dp.toPx(), Offset(xs[i], ys[i]))
-                                drawCircle(c, 3.dp.toPx(), Offset(xs[i], ys[i]))
+                                drawPath(diamondPath(xs[i], ys[i], 6.5f.dp.toPx()), surface)
+                                drawPath(diamondPath(xs[i], ys[i], 4.5f.dp.toPx()), c)
+                            }
+                            // highest: glowing star with a label
+                            if (hiIdx >= 0) {
+                                val x = xs[hiIdx]
+                                val y = ys[hiIdx]
+                                drawCircle(good.copy(alpha = 0.18f), 17.dp.toPx(), Offset(x, y))
+                                drawPath(starPath(x, y, 11.dp.toPx()), surface)
+                                drawPath(starPath(x, y, 9.dp.toPx()), good)
+                                val lay = measurer.measure("HIGH " + num(values[hiIdx]) + "%", TextStyle(color = surface, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                                val pw = lay.size.width + 14.dp.toPx()
+                                val ph = lay.size.height + 6.dp.toPx()
+                                val px = (x - pw / 2f).coerceIn(0f, w - pw)
+                                val py = (y - 15.dp.toPx() - ph).coerceAtLeast(0f)
+                                drawRoundRect(good, Offset(px, py), Size(pw, ph), CornerRadius(ph / 2f))
+                                drawText(lay, topLeft = Offset(px + 7.dp.toPx(), py + 3.dp.toPx()))
+                            }
+                            // lowest: down marker with a label
+                            if (showLow) {
+                                val x = xs[loIdx]
+                                val y = ys[loIdx]
+                                drawCircle(bad.copy(alpha = 0.18f), 15.dp.toPx(), Offset(x, y))
+                                drawPath(triDownPath(x, y, 9.dp.toPx()), surface)
+                                drawPath(triDownPath(x, y, 7.dp.toPx()), bad)
+                                val lay = measurer.measure("LOW " + num(values[loIdx]) + "%", TextStyle(color = surface, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                                val pw = lay.size.width + 14.dp.toPx()
+                                val ph = lay.size.height + 6.dp.toPx()
+                                val px = (x - pw / 2f).coerceIn(0f, w - pw)
+                                val below = y + 14.dp.toPx()
+                                val py = if (below + ph <= h - padB + 4.dp.toPx()) below else y - 14.dp.toPx() - ph
+                                drawRoundRect(bad, Offset(px, py), Size(pw, ph), CornerRadius(ph / 2f))
+                                drawText(lay, topLeft = Offset(px + 7.dp.toPx(), py + 3.dp.toPx()))
                             }
                         }
 
@@ -261,9 +316,13 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
                             val v = values[si]
                             val c = if (v >= 75) good else if (v >= 50) mid else bad
                             drawLine(c.copy(alpha = 0.45f), Offset(xs[si], ys[si]), Offset(xs[si], bottom), 1.dp.toPx(), pathEffect = dash)
-                            drawCircle(c.copy(alpha = 0.18f), 13.dp.toPx(), Offset(xs[si], ys[si]))
-                            drawCircle(surface, 6.5f.dp.toPx(), Offset(xs[si], ys[si]))
-                            drawCircle(c, 4.5f.dp.toPx(), Offset(xs[si], ys[si]))
+                            if (si == hiIdx || (showLow && si == loIdx)) {
+                                drawCircle(c.copy(alpha = 0.25f), 21.dp.toPx(), Offset(xs[si], ys[si]))
+                            } else {
+                                drawPath(diamondPath(xs[si], ys[si], 15.dp.toPx()), c.copy(alpha = 0.2f))
+                                drawPath(diamondPath(xs[si], ys[si], 9.dp.toPx()), surface)
+                                drawPath(diamondPath(xs[si], ys[si], 7.dp.toPx()), c)
+                            }
                         }
                     }
                 }
