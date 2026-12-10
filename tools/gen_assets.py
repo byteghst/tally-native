@@ -14,7 +14,7 @@ assert BARS == [(129, 221), (268, 357), (404, 492), (540, 632)], BARS
 assert SLASH == [(0, 387), (760, 59), (760, 160), (0, 486)], SLASH
 
 ORANGE, WHITE, BLACK = '#FFFF5016', '#FFFFFFFF', '#FF000000'
-CX, CY = W / 2, 272.5
+CX, CY = W / 2, H / 2   # centre of the mark's bounding box, so the logo sits dead centre
 R = max(math.hypot(x - CX, y - CY) for x, y in SLASH + [(a, 0) for a, _ in BARS] + [(b, H) for _, b in BARS])
 print('enclosing radius', R)
 
@@ -153,8 +153,9 @@ for i, (a, b) in enumerate(BARS):
     bar_groups.append(f'''            <group android:name="bar{i}" android:pivotX="{n((a + b) / 2)}" android:pivotY="{n(H)}" android:scaleY="0">
                 <path android:fillColor="{WHITE}" android:pathData="{BAR_PATHS[i]}" />
             </group>''')
-CLIP_FROM = 'M-300,0 L-264,0 L0,612 L-300,612 Z'
-CLIP_TO = 'M-300,0 L760,0 L1024,612 L-300,612 Z'
+# The slash enters from the upper right: a clip edge (perpendicular to the slash) sweeps right to left.
+CLIP_FROM = 'M760,0 L1400,0 L1400,612 L1024,612 Z'
+CLIP_TO = 'M-300,0 L1400,0 L1400,612 L-36,612 Z'
 write('drawable/vd_splash_logo.xml', f'''<?xml version="1.0" encoding="utf-8"?>
 <vector {XMLNS}
     android:width="240dp"

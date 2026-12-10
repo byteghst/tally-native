@@ -4,7 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:translateX="25.578651" android:translateY="33.618901" android:scaleX="0.074793" android:scaleY="0.074793">
+    <group android:translateX="26.666738" android:translateY="31.989531" android:scaleX="0.07193" android:scaleY="0.07193">
         <path android:fillColor="#FFFFFFFF" android:pathData="M129,0 L221,0 L221,612 L129,612 Z" />
         <path android:fillColor="#FFFFFFFF" android:pathData="M268,0 L357,0 L357,612 L268,612 Z" />
         <path android:fillColor="#FFFFFFFF" android:pathData="M404,0 L492,0 L492,612 L404,612 Z" />

@@ -48,7 +48,7 @@ object Brand {
 private object LogoGeo {
     const val W = 760f
     const val H = 612f
-    const val CY = 272.5f
+    const val CY = 306f
 
     /** x ranges of the bars as (left, right) pairs, in tight coordinates. */
     val barX = floatArrayOf(129f, 221f, 268f, 357f, 404f, 492f, 540f, 632f)
@@ -112,13 +112,13 @@ private fun DrawScope.drawSlash(t: Float, color: Color, sweep: Path) {
         drawPath(Slash, color)
         return
     }
-    // A slanted edge sweeps across from the left, like the splash animation.
-    val x = -264f + (760f + 264f) * FastOutSlowInEasing.transform(local)
+    // A slanted edge (perpendicular to the slash) sweeps right to left, so the slash enters from the upper right.
+    val x = 760f - (760f + 300f) * FastOutSlowInEasing.transform(local)
     sweep.reset()
-    sweep.moveTo(-300f, 0f)
-    sweep.lineTo(x, 0f)
+    sweep.moveTo(x, 0f)
+    sweep.lineTo(1400f, 0f)
+    sweep.lineTo(1400f, LogoGeo.H)
     sweep.lineTo(x + 264f, LogoGeo.H)
-    sweep.lineTo(-300f, LogoGeo.H)
     sweep.close()
     clipPath(sweep) { drawPath(Slash, color) }
 }

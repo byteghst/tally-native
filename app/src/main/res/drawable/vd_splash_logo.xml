@@ -4,8 +4,8 @@
     android:height="240dp"
     android:viewportWidth="240"
     android:viewportHeight="240">
-    <group android:name="logo" android:translateX="53.741641" android:translateY="72.485782" android:scaleX="0.174364" android:scaleY="0.174364">
-        <group android:name="settle" android:pivotX="380" android:pivotY="272.5">
+    <group android:name="logo" android:translateX="56.278285" android:translateY="68.687251" android:scaleX="0.167689" android:scaleY="0.167689">
+        <group android:name="settle" android:pivotX="380" android:pivotY="306">
             <group android:name="bar0" android:pivotX="175" android:pivotY="612" android:scaleY="0">
                 <path android:fillColor="#FFFFFFFF" android:pathData="M129,0 L221,0 L221,612 L129,612 Z" />
             </group>
@@ -19,7 +19,7 @@
                 <path android:fillColor="#FFFFFFFF" android:pathData="M540,0 L632,0 L632,612 L540,612 Z" />
             </group>
             <group android:name="slash">
-                <clip-path android:name="slashClip" android:pathData="M-300,0 L-264,0 L0,612 L-300,612 Z" />
+                <clip-path android:name="slashClip" android:pathData="M760,0 L1400,0 L1400,612 L1024,612 Z" />
                 <path android:fillColor="#FFFF5016" android:pathData="M0,387 L760,59 L760,160 L0,486 Z" />
             </group>
         </group>

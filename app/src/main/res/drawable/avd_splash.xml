@@ -57,8 +57,8 @@
                 android:interpolator="@android:interpolator/fast_out_slow_in"
                 android:propertyName="pathData"
                 android:startOffset="380"
-                android:valueFrom="M-300,0 L-264,0 L0,612 L-300,612 Z"
-                android:valueTo="M-300,0 L760,0 L1024,612 L-300,612 Z"
+                android:valueFrom="M760,0 L1400,0 L1400,612 L1024,612 Z"
+                android:valueTo="M-300,0 L1400,0 L1400,612 L-36,612 Z"
                 android:valueType="pathType" />
         </aapt:attr>
     </target>
