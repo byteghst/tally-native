@@ -174,7 +174,7 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
     val bad = scoreColor(10.0)
     val minV = minOf(0.0, values.minOrNull() ?: 0.0)
     val maxV = maxOf(100.0, values.maxOrNull() ?: 100.0)
-    val chartH = 220.dp
+    val chartH = 310.dp
     val hiIdx = values.indices.maxByOrNull { values[it] } ?: -1
     val loIdx = values.indices.minByOrNull { values[it] } ?: -1
     val showLow = n >= 2 && loIdx != hiIdx && values[loIdx] < values[hiIdx]
@@ -201,7 +201,7 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
             // fixed y-axis labels
             Canvas(Modifier.width(30.dp).height(chartH)) {
                 val h = size.height
-                val padT = 14.dp.toPx()
+                val padT = 46.dp.toPx()
                 val padB = 30.dp.toPx()
                 val labelStyle = TextStyle(color = labelColor, fontSize = 10.sp)
                 for (g in listOf(0.0, 25.0, 50.0, 75.0, 100.0)) {
@@ -227,7 +227,7 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
                         val w = size.width
                         val h = size.height
                         val padX = 22.dp.toPx()
-                        val padT = 14.dp.toPx()
+                        val padT = 46.dp.toPx()
                         val padB = 30.dp.toPx()
                         val plotW = w - 2 * padX
                         fun yOf(v: Double): Float = padT + (h - padT - padB) * (1f - ((v - minV) / (maxV - minV)).toFloat())
