@@ -397,7 +397,12 @@ fun PrayerScreen() {
     var pickCity by remember { mutableStateOf(false) }
     val danger = view.prohibitedNow
 
-    ScreenFrame(title = "Prayer", subtitle = "$city \u00B7 Asia/Dhaka", onBack = { nav.pop() }) {
+    ScreenFrame(
+        title = "Prayer",
+        subtitle = "$city \u00B7 Asia/Dhaka",
+        onBack = { nav.pop() },
+        actions = { ReportButton(ReportKind.Prayers) }
+    ) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(Space.s)

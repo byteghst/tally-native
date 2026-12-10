@@ -31,8 +31,7 @@ Done: auth, exams CRUD + scoring, templates, deadlines, calendar, insights chart
 check, exam/deadline reminders (`Notif.kt`), the prayer feature, the Home deadline card with live countdown, interactive
 Deadlines filters/actions and custom accent colors (all below).
 
-Not ported yet from the web app: daily-quote push (FCM + edge function), monthly PDF report, share cards, import of
-old data.
+Not ported yet from the web app: daily-quote push (FCM + edge function), share cards, import of old data.
 
 ### Prayer feature (latest change)
 
@@ -137,3 +136,19 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
 - Splash: `androidx.core:core-splashscreen`; `Theme.Tally.Starting` is on the launcher activity. Android 12+ plays `avd_splash`; older versions show the static `ic_splash_logo`. The exit animation is in `MainActivity.onCreate`.
 - Spacing and radii come from `Space` and `Radius` in Ui.kt. Loading placeholders are `SkeletonBlock`/`SkeletonRows`; pull to refresh is `TallyRefreshBox`.
 - Never put the GitHub token used for pushing into the repo or into memory.
+
+## Monthly PDF reports
+
+- `Report.kt` draws the PDFs on-device with `android.graphics.pdf.PdfDocument` (A4, no server) and saves them to
+  `Downloads/Tally/` through MediaStore (no storage permission, no FileProvider; Open/Share use the MediaStore uri).
+  `ReportUi.kt` has `ReportButton(kind)`, the top-bar action on every analysis screen (Insights = `ReportKind.Exams`,
+  Prayer = `ReportKind.Prayers`); its dialog picks the month (last 12, months without data are disabled), the version
+  (Colorful / B&W print / Both) and can switch to the Full monthly report (all analyses in one PDF).
+- Any new analysis screen must add `actions = { ReportButton(...) }` and a section in `Report.build`.
+- The prayer log only holds `PRAYER_HISTORY_DAYS` (60) days and today is not counted, so older months cannot be reported.
+- Fonts: the report uses Technor if `app/src/main/assets/fonts/technor_regular.ttf` (and `technor_bold.ttf`) exist,
+  otherwise Figtree. The Technor files are not in the repo yet; drop them in and the next build picks them up.
+- The report layout follows the owner's rule for monthly analysis reports (Technor font, "Tally." wordmark without the
+  logo icon, colourful + black-and-white versions). It was written without the original September 2026 PDF in hand,
+  so compare it with that template and adjust spacing/section order if needed.
+- Written without a compiler: if CI fails, read the `build-error` release.

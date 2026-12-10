@@ -499,7 +499,12 @@ fun InsightsScreen() {
     }
     val bestRank = scored.mapNotNull { it.first.rank }.minOrNull()
 
-    ScreenFrame(logo = true, title = "Insights", subtitle = "${Store.exams.size} exams, ${Store.exams.count { it.hasResult() }} with results") {
+    ScreenFrame(
+        logo = true,
+        title = "Insights",
+        subtitle = "${Store.exams.size} exams, ${Store.exams.count { it.hasResult() }} with results",
+        actions = { ReportButton(ReportKind.Exams) }
+    ) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(Space.m)
