@@ -278,7 +278,7 @@ private val SHORT_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d 
 
 fun shortDate(d: LocalDate): String = d.format(SHORT_DATE)
 
-/** "Today, 9:00 PM", "in 3 days . Mon, 14 Dec", "2 days overdue". */
+/** "Today, 9:00 PM", "Mon, 14 Dec, 9:00 AM" (just the day and date, no day count), "2 days overdue". */
 fun Deadline.dueText(now: LocalDateTime): String {
     val day = dueDay() ?: return prettyDate(dueDate)
     val time = dueTime?.let { prettyTime(it) }
@@ -296,8 +296,7 @@ fun Deadline.dueText(now: LocalDateTime): String {
     return when {
         days <= 0L -> "Today" + (time?.let { ", $it" } ?: "")
         days == 1L -> "Tomorrow" + (time?.let { ", $it" } ?: "")
-        days <= 14L -> "in $days days \u00B7 " + shortDate(day) + (time?.let { ", $it" } ?: "")
-        days <= 60L -> "in ${days / 7} weeks \u00B7 " + shortDate(day)
+        days <= 60L -> shortDate(day) + (time?.let { ", $it" } ?: "")
         else -> prettyDate(dueDate)
     }
 }
