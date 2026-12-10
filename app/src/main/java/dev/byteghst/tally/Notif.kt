@@ -220,10 +220,8 @@ object NotifPrefs {
     fun upload() {
         Store.scope.launch {
             try {
-                val s = Api.session ?: return@launch
-                val data = JSONObject().put("examReminders", JSONArray(exam)).put("deadlineReminders", JSONArray(deadline))
-                val row = JSONObject().put("user_id", s.userId).put("data", data)
-                Api.rest("POST", "app_settings", row.toString(), "resolution=merge-duplicates,return=minimal")
+                if (Api.session == null) return@launch
+                SettingsCloud.patch(JSONObject().put("examReminders", JSONArray(exam)).put("deadlineReminders", JSONArray(deadline)))
             } catch (e: Exception) {
                 // Retried on the next sign-in or change; the on-device alarms do not depend on it.
             }

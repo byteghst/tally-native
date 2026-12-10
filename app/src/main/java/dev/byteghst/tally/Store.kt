@@ -61,6 +61,8 @@ object Store {
     var pending by mutableStateOf(0)
     var themeMode by mutableStateOf(0) // 0 system, 1 light, 2 dark
     var palette by mutableStateOf(0) // 0 Tally, 1 Material You
+    var userName by mutableStateOf("")
+    var defaultType by mutableStateOf("daily")
     var update by mutableStateOf<UpdateInfo?>(null)
     var checkingUpdate by mutableStateOf(false)
     val toast = ToastState()
@@ -74,6 +76,8 @@ object Store {
         settings = ctx.getSharedPreferences("tally_settings", Context.MODE_PRIVATE)
         themeMode = settings.getInt("theme", 0)
         palette = settings.getInt("palette", 0)
+        userName = settings.getString("user_name", "").orEmpty()
+        defaultType = settings.getString("default_type", "daily")?.takeIf { it in EXAM_TYPES } ?: "daily"
         signedIn = Api.session != null
         email = Api.session?.email ?: ""
         if (signedIn) {
@@ -95,6 +99,50 @@ object Store {
         settings.edit().putInt("palette", v).apply()
     }
 
+    /** Name and default exam type live on the phone and are shared with the account (and the web app). */
+    fun applyName(v: String) {
+        userName = v.trim()
+        settings.edit().putString("user_name", userName).apply()
+        pushProfile()
+    }
+
+    fun applyDefaultType(v: String) {
+        defaultType = v
+        settings.edit().putString("default_type", v).apply()
+        pushProfile()
+    }
+
+    private fun pushProfile() {
+        settings.edit().putBoolean("profile_dirty", true).apply()
+        scope.launch {
+            try {
+                SettingsCloud.patch(JSONObject().put("userName", userName).put("defaultExamType", defaultType))
+                settings.edit().putBoolean("profile_dirty", false).apply()
+            } catch (e: Exception) {
+                // Stays marked as unsent and goes up on the next sync.
+            }
+        }
+    }
+
+    /** Takes the account's name and default type unless this phone has a change that has not gone up yet. */
+    private suspend fun pullProfile() {
+        if (settings.getBoolean("profile_dirty", false)) {
+            pushProfile()
+            return
+        }
+        val d = runCatching { SettingsCloud.fetch() }.getOrNull() ?: return
+        val e = settings.edit()
+        if (d.has("userName")) {
+            userName = d.optString("userName").trim()
+            e.putString("user_name", userName)
+        }
+        d.optString("defaultExamType").takeIf { it in EXAM_TYPES }?.let {
+            defaultType = it
+            e.putString("default_type", it)
+        }
+        e.apply()
+    }
+
     // ------------------------------------------------------------------ auth
 
     private fun friendly(e: HttpFail): String {
@@ -109,6 +157,8 @@ object Store {
         signedIn = true
         email = Api.session?.email ?: ""
         exams = emptyList(); configs = emptyList(); deadlines = emptyList()
+        userName = ""; defaultType = "daily"
+        settings.edit().remove("user_name").remove("default_type").remove("profile_dirty").apply()
         prayerDays = emptyMap(); prayerLoaded = false; hydrated = false
         outbox.clear(); saveOutbox(); pending = 0
         sync()
@@ -173,6 +223,7 @@ object Store {
                 deadlines = sortDeadlines(parse(dl) { Deadline.from(it) })
                 saveCache()
                 refreshPrayerLog()
+                pullProfile()
             }
             offline = false
         } catch (e: HttpFail) {
@@ -229,6 +280,19 @@ object Store {
         exams = sortExams(exams.filter { it.id != e.id } + e)
         saveCache()
         enqueue(Op("exams", "upsert", "", e.toJson().toString()))
+    }
+
+    /** A fresh upcoming copy of an exam: same name, type, date, time and marks, with the result and rank cleared. */
+    fun duplicateExam(id: String) {
+        val e = exams.firstOrNull { it.id == id } ?: return
+        saveExam(
+            e.copy(
+                id = newId(), status = "upcoming",
+                mcqCorrect = null, mcqWrong = null, mcqUnanswered = null,
+                writtenObtained = null, manualScore = null, rank = null, participants = null
+            )
+        )
+        toast.show("Exam duplicated")
     }
 
     fun deleteExam(id: String) {

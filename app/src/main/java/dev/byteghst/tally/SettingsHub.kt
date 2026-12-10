@@ -221,6 +221,27 @@ fun SettingsHub() {
                 }
             }
 
+            SectionLabel("Personal")
+            Panel(color = cs.surfaceContainerLow) {
+                var nameText by remember { mutableStateOf(Store.userName) }
+                LaunchedEffect(Store.userName) { if (Store.userName != nameText.trim()) nameText = Store.userName }
+                LaunchedEffect(nameText) {
+                    delay(700)
+                    if (nameText.trim() != Store.userName) Store.applyName(nameText)
+                }
+                Text("Your name", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text("Shown in the home greeting.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                TField(nameText, { nameText = it }, "Name (optional)")
+                Spacer(Modifier.height(16.dp))
+                Text("Default exam type", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                Text("Pre-selected when you add an exam.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                ConnectedGroup(
+                    listOf("Daily", "Weekly", "Monthly"), EXAM_TYPES.indexOf(Store.defaultType).coerceAtLeast(0),
+                    { Store.applyDefaultType(EXAM_TYPES[it]) }
+                )
+            }
             SectionLabel("Appearance")
             Panel(color = cs.surfaceContainerLow) {
                 Text("Theme", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)

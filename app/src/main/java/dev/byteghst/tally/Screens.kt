@@ -190,7 +190,7 @@ fun HomeScreen() {
     val first = Store.loading && !Store.hydrated
 
     ScreenFrame(
-        title = greeting(),
+        title = greeting() + (if (Store.userName.isNotEmpty()) ", ${Store.userName}" else ""),
         subtitle = Store.email,
         logo = true,
         actions = {
@@ -368,15 +368,27 @@ fun ExamDetailScreen(id: String) {
                             Text("Score", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                             Text(num(sc.finalScore) + " / " + num(sc.total), style = MaterialTheme.typography.headlineMedium, color = cs.onSurface)
                             if (sc.manual) Text("Manual override", style = MaterialTheme.typography.labelMedium, color = cs.primary)
-                            val pp = sc.percentage
-                            if (pp != null && prevPct != null) {
-                                val dlt = pp - prevPct
-                                Text(
-                                    (if (dlt >= 0) "+" else "") + num(dlt) + "% vs previous " + e.type,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = scoreColor(if (dlt >= 0) 90.0 else 10.0)
-                                )
-                            }
+                        }
+                    }
+                }
+                val pp = sc.percentage
+                if (pp != null && prevPct != null) {
+                    val dlt = Math.round((pp - prevPct) * 10.0) / 10.0
+                    val tint = when {
+                        dlt > 0 -> scoreColor(90.0)
+                        dlt < 0 -> scoreColor(10.0)
+                        else -> cs.onSurfaceVariant
+                    }
+                    Panel(color = cs.surfaceContainerLow) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                if (dlt == 0.0) "No change" else (if (dlt > 0) "\u25B2 +" else "\u25BC ") + num(dlt) + "%",
+                                style = MaterialTheme.typography.titleMedium, color = tint
+                            )
+                            Text(
+                                "vs previous " + e.type + " \u00B7 " + num(prevPct) + "% \u2192 " + num(pp) + "%",
+                                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -414,8 +426,9 @@ fun ExamDetailScreen(id: String) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 ExpressiveButton("Edit", { nav.push(Route.ExamEdit(e.id)) }, Modifier.weight(1f))
-                ExpressiveButton("Delete", { confirm = true }, Modifier.weight(1f), kind = BtnKind.Danger)
+                ExpressiveButton("Duplicate", { Store.duplicateExam(e.id); nav.pop() }, Modifier.weight(1f), kind = BtnKind.Tonal)
             }
+            ExpressiveButton("Delete", { confirm = true }, Modifier.fillMaxWidth(), kind = BtnKind.Danger)
         }
     }
     if (confirm) {
@@ -441,6 +454,115 @@ private fun DetailLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Calendar
+// ---------------------------------------------------------------------------
+
+@Composable
+fun CalendarScreen() {
+    val nav = LocalNav.current
+    val cs = MaterialTheme.colorScheme
+    var monthKey by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var selected by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    val month = YearMonth.parse(monthKey)
+    val first = month.atDay(1)
+    val offset = (first.dayOfWeek.value + 1) % 7 // weeks start on Saturday
+    val rows = (offset + month.lengthOfMonth() + 6) / 7
+    val today = LocalDate.now()
+    val exams = Store.exams
+    val deadlines = Store.deadlines
+
+    ScreenFrame(logo = true, title = "Calendar", subtitle = month.month.name.lowercase().replaceFirstChar { it.uppercase() } + " " + month.year) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.s)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalIconButton(onClick = { monthKey = month.minusMonths(1).toString() }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { monthKey = YearMonth.now().toString(); selected = today.toString() }) { Text("Today") }
+                Spacer(Modifier.weight(1f))
+                FilledTonalIconButton(onClick = { monthKey = month.plusMonths(1).toString() }) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
+                }
+            }
+            Panel(color = cs.surfaceContainerLow, corner = Radius.l, padding = Space.xs) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (h in listOf("S", "S", "M", "T", "W", "T", "F")) {
+                        Text(h, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                for (r in 0 until rows) {
+                    Row(Modifier.fillMaxWidth()) {
+                        for (c in 0 until 7) {
+                            val dayNo = r * 7 + c - offset + 1
+                            if (dayNo < 1 || dayNo > month.lengthOfMonth()) {
+                                Spacer(Modifier.weight(1f).height(48.dp))
+                            } else {
+                                val date = month.atDay(dayNo)
+                                val iso = date.toString()
+                                val isSel = iso == selected
+                                val bg by animateColorAsState(
+                                    when {
+                                        isSel -> cs.primary
+                                        date == today -> cs.primaryContainer
+                                        else -> Color.Transparent
+                                    },
+                                    Motion.effects(), label = "day"
+                                )
+                                val fg = when {
+                                    isSel -> cs.onPrimary
+                                    date == today -> cs.onPrimaryContainer
+                                    else -> cs.onSurface
+                                }
+                                val hasExam = exams.any { it.date == iso }
+                                val hasDue = deadlines.any { it.dueDate == iso && !it.done }
+                                val spoken = prettyDate(iso) + (if (hasExam) ", exam" else "") + (if (hasDue) ", deadline" else "")
+                                Box(
+                                    Modifier.weight(1f).height(48.dp).clip(CircleShape).clickable { selected = iso }
+                                        .padding(2.dp).clip(CircleShape).background(bg)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = spoken
+                                            this.semSelected = isSel
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(dayNo.toString(), style = MaterialTheme.typography.bodyMedium, color = fg)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(6.dp)) {
+                                            if (hasExam) Box(Modifier.size(5.dp).background(if (isSel) cs.onPrimary else cs.primary, CircleShape))
+                                            if (hasDue) Box(Modifier.size(5.dp).background(if (isSel) cs.onPrimary else cs.tertiary, CircleShape))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            AnimatedContent(
+                targetState = selected,
+                transitionSpec = { fadeIn(tween(200, delayMillis = 60)) togetherWith fadeOut(tween(100)) },
+                label = "dayList"
+            ) { sel ->
+                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    SectionLabel(prettyDate(sel))
+                    val dayExams = exams.filter { it.date == sel }
+                    val dayDue = deadlines.filter { it.dueDate == sel }
+                    if (dayExams.isEmpty() && dayDue.isEmpty()) {
+                        Text("Nothing scheduled.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = Space.xs))
+                    }
+                    dayExams.forEach { e -> ExamRow(e, { nav.push(Route.ExamDetail(e.id)) }) }
+                    dayDue.forEach { d -> DeadlineRow(d) }
+                }
+            }
+        }
     }
 }
 
