@@ -31,7 +31,7 @@ Done: auth, exams CRUD + scoring, templates, deadlines, calendar, insights chart
 check, exam/deadline reminders (`Notif.kt`), the prayer feature, the Home deadline card with live countdown, interactive
 Deadlines filters/actions and custom accent colors (all below).
 
-Not ported yet from the web app: daily-quote push (FCM + edge function), share cards, import of old data.
+Not ported yet from the web app: daily-quote push (FCM + edge function), import of old data. Share cards: done (below).
 
 ### Prayer feature (latest change)
 
@@ -151,4 +151,20 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
 - The report layout follows the owner's rule for monthly analysis reports (Technor font, "Tally." wordmark without the
   logo icon, colourful + black-and-white versions). It was written without the original September 2026 PDF in hand,
   so compare it with that template and adjust spacing/section order if needed.
+- Written without a compiler: if CI fails, read the `build-error` release.
+
+## Share cards
+
+- `ShareCards.kt` draws 1080 x 1350 PNG cards with `android.graphics` (same idea as `Report.kt`), always in the dark brand
+  look: logo + "Tally." wordmark, orange glow, Figtree text and Bricolage Grotesque numbers (`CardFonts`, `'wght'` axis).
+  - Exam trend card (`trendJob`/`examTrend`): average, latest vs earlier average, smooth curve of the last 24 scores with
+    best point and latest ring, 3 tiles (top, latest, best rank or accuracy), date range. Uses the Insights type filter.
+  - Deadline card (`deadlineJob`/`deadline`): category/priority pill, "DUE IN" / "OVERDUE" / "DONE" with a snapshot
+    countdown, title (3 lines max), due line, and tally-mark groups (4 bars + slash) for days to go/overdue (1-40).
+- `ShareUi.kt`: `ShareCardButton(description) { ShareJob? }` (top-bar icon) and `ShareCardDialog(job)` (renders on
+  `Dispatchers.Default`, preview, Share / Save / Close). Share writes to `cache/share/` (old cards deleted) and uses the
+  new `FileProvider` (authority `${applicationId}.share`, `res/xml/share_paths.xml`). Save goes to `Pictures/Tally` via
+  MediaStore (no permission).
+- Entry points: Insights top bar, third "Share" action on `DeadlineHero` (so Deadlines screen and Home), deadline editor
+  top bar (existing deadlines only).
 - Written without a compiler: if CI fails, read the `build-error` release.

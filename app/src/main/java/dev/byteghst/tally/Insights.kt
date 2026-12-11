@@ -503,7 +503,12 @@ fun InsightsScreen() {
         logo = true,
         title = "Insights",
         subtitle = "${Store.exams.size} exams, ${Store.exams.count { it.hasResult() }} with results",
-        actions = { ReportButton(ReportKind.Exams) }
+        actions = {
+            ShareCardButton("Share score trend card") {
+                ShareCards.trendJob(scored, if (f == 0) "All exams" else cap(EXAM_TYPES[f - 1]) + " exams")
+            }
+            ReportButton(ReportKind.Exams)
+        }
     ) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),

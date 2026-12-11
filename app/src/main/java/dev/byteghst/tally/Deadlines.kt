@@ -481,6 +481,8 @@ fun DeadlineHero(
 ) {
     val nav = LocalNav.current
     val overdue = d.isOverdue(now)
+    var sharing by remember { mutableStateOf<ShareJob?>(null) }
+    sharing?.let { ShareCardDialog(it) { sharing = null } }
     PressSurface(
         onClick = { nav.push(Route.DeadlineEdit(d.id)) },
         modifier = modifier.fillMaxWidth(),
@@ -508,6 +510,7 @@ fun DeadlineHero(
                     if (overdue) "Move ${d.title} to tomorrow" else "Move ${d.title} one day later",
                     content, { onMove(d) }, Modifier.weight(1f)
                 )
+                HeroAction("Share", "Share ${d.title} as a card", content, { sharing = ShareCards.deadlineJob(d) }, Modifier.weight(1f))
             }
         }
     }
@@ -900,7 +903,17 @@ fun DeadlineEditScreen(id: String?, prefillDate: String? = null) {
         "No time" to null, "9:00 AM" to "09:00:00", "12:00 PM" to "12:00:00", "6:00 PM" to "18:00:00", "9:00 PM" to "21:00:00"
     )
 
-    ScreenFrame(title = if (existing == null) "New deadline" else "Edit deadline", onBack = { nav.pop() }) {
+    ScreenFrame(
+        title = if (existing == null) "New deadline" else "Edit deadline",
+        onBack = { nav.pop() },
+        actions = {
+            if (existing != null) {
+                ShareCardButton("Share deadline card") {
+                    Store.deadlines.firstOrNull { it.id == existing.id }?.let { ShareCards.deadlineJob(it) }
+                }
+            }
+        }
+    ) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding()
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(),
