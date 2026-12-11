@@ -497,7 +497,6 @@ fun InsightsScreen() {
         val v = scored.filter { it.first.type == t }.map { it.second }
         if (v.isEmpty()) null else cap(t) to v.average()
     }
-    val bestRank = scored.mapNotNull { it.first.rank }.minOrNull()
 
     ScreenFrame(
         logo = true,
@@ -523,11 +522,7 @@ fun InsightsScreen() {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                         StatTile(values.size.toDouble(), "Scored", cs.secondaryContainer, cs.onSecondaryContainer, Modifier.weight(1f))
                         StatTile(hi?.second ?: 0.0, "Top score", cs.primaryContainer, cs.onPrimaryContainer, Modifier.weight(1f), "%")
-                        if (bestRank != null) {
-                            StatTile(bestRank.toDouble(), "Best rank", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f))
-                        } else {
-                            StatTile(acc, "Accuracy", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f), "%")
-                        }
+                        StatTile(acc, "Accuracy", cs.tertiaryContainer, cs.onTertiaryContainer, Modifier.weight(1f), "%")
                     }
                 }
                 Reveal(2) { TrendCard(scored) }

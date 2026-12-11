@@ -408,7 +408,6 @@ fun ExamDetailScreen(id: String) {
                     DetailLine("Unanswered", e.mcqUnanswered?.toString() ?: "-")
                     DetailLine("MCQ score", num(sc.mcqScore))
                     DetailLine("Written score", num(sc.writtenScore))
-                    if (e.rank != null) DetailLine("Rank", e.rank.toString() + (e.participants?.let { " of $it" } ?: ""))
                 }
             } else if (e.status == "upcoming") {
                 e.startAt()?.let { at ->

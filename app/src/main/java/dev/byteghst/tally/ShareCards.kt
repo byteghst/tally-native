@@ -38,8 +38,7 @@ class TrendPoint(val name: String, val date: String, val pct: Double)
 class TrendInput(
     val label: String,
     val points: List<TrendPoint>,
-    val accuracy: Double?,
-    val bestRank: Int?
+    val accuracy: Double?
 )
 
 /** What the share dialog needs: a title, a file name tag and a background-safe render function. */
@@ -79,8 +78,7 @@ object ShareCards {
         val inp = TrendInput(
             label = label,
             points = scored.map { TrendPoint(it.first.name, it.first.date, it.second) },
-            accuracy = if (accs.isEmpty()) null else accs.average(),
-            bestRank = scored.mapNotNull { it.first.rank }.minOrNull()
+            accuracy = if (accs.isEmpty()) null else accs.average()
         )
         return ShareJob("Share score trend", "Trend") { ctx -> examTrend(ctx, inp) }
     }
@@ -172,7 +170,7 @@ object ShareCards {
             if (i > 0) c.drawLine(cx - 26f, statTop - 26f, cx - 26f, statTop + 78f, stroke(GRID, 2f))
         }
 
-        // Second line: change vs earlier average and best rank / accuracy.
+        // Second line: change vs earlier average and MCQ accuracy.
         var lineX = PAD
         val lineY = 572f
         if (n >= 2) {
@@ -185,11 +183,7 @@ object ShareCards {
             c.drawText(chipText, lineX + 20f, lineY, chipPaint)
             lineX += cw + 16f
         }
-        val extra = when {
-            t.bestRank != null -> "Best rank #" + t.bestRank
-            t.accuracy != null -> "Accuracy " + num(t.accuracy) + "%"
-            else -> null
-        }
+        val extra = t.accuracy?.let { "Accuracy " + num(it) + "%" }
         if (extra != null) {
             val ep = CardFonts.paint(26f, INK, 600, false)
             val ew = ep.measureText(extra) + 40f
@@ -204,7 +198,8 @@ object ShareCards {
         c.drawRoundRect(panel, 44f, 44f, fill(PANEL))
         val minV = minOf(0.0, values.min())
         val maxV = maxOf(100.0, values.max())
-        val plot = RectF(panel.left + 88f, panel.top + 64f, panel.right - 40f, panel.bottom - 84f)
+        // Extra headroom on top so the "High" tag always fits above the highest dot.
+        val plot = RectF(panel.left + 88f, panel.top + 96f, panel.right - 40f, panel.bottom - 92f)
         fun yOf(v: Double): Float = (plot.bottom - (v - minV) / (maxV - minV) * plot.height()).toFloat()
         fun xOf(i: Int): Float = if (n == 1) plot.centerX() else plot.left + i * plot.width() / (n - 1)
 
@@ -262,13 +257,15 @@ object ShareCards {
                 val tag = (if (high) "High " else "Low ") + num(values[idx]) + "%"
                 val tp = CardFonts.paint(26f, BG, 800, false)
                 val tw = tp.measureText(tag) + 32f
-                val th = 46f
-                var top = if (high) y - 34f - th else y + 34f
-                if (top < plot.top - 50f) top = y + 34f
-                if (top + th > plot.bottom + 10f) top = y - 34f - th
+                val th = 44f
+                // High goes above its dot, Low below: nothing on the line is higher / lower, so the tag never
+                // covers a point. Flip only if it would leave the panel (a 0% low near the date labels).
+                var top = if (high) y - 26f - th else y + 26f
+                if (!high && top + th > panel.bottom - 64f) top = y - 26f - th
+                top = top.coerceAtLeast(panel.top + 14f)
                 val left = (x - tw / 2f).coerceIn(panel.left + 16f, panel.right - 16f - tw)
-                c.drawRoundRect(RectF(left, top, left + tw, top + th), 23f, 23f, fill(col))
-                c.drawText(tag, left + 16f, top + 33f, tp)
+                c.drawRoundRect(RectF(left, top, left + tw, top + th), 22f, 22f, fill(col))
+                c.drawText(tag, left + 16f, top + 31f, tp)
             }
         } else {
             c.drawCircle(xOf(0), yOf(values[0]), 13f, fill(INK))

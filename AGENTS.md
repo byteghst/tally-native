@@ -158,9 +158,9 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
 - `ShareCards.kt` draws 1080 x 1350 PNG cards with `android.graphics` (same idea as `Report.kt`), always in the dark brand
   look: logo + "Tally." wordmark, orange glow, Figtree text and Bricolage Grotesque numbers (`CardFonts`, `'wght'` axis).
   - Exam trend card (`trendJob`/`examTrend`), modelled on the upgraded web app's card (`drawExamTrendCard.ts`): title +
-    date range, stat row LATEST / HIGHEST / LOWEST / AVERAGE, change vs earlier average + best rank chip, then EVERY
+    date range, stat row LATEST / HIGHEST / LOWEST / AVERAGE, change vs earlier average + accuracy chip, then EVERY
     exam plotted with straight segments and a ring dot each (dot size follows point spacing); the first highest and
-    lowest get big green/rose rings with "High x%" / "Low x%" tags; up to 6 date ticks. Uses the Insights type filter.
+    lowest get big green/rose rings with "High x%" (always above) / "Low x%" (below) tags; up to 6 date ticks. Uses the Insights type filter.
   - Deadline card (`deadlineJob`/`deadline`): category/priority pill, "DUE IN" / "OVERDUE" / "DONE" with a snapshot
     countdown, title (3 lines max), due line, and date dots (`drawDateDots`): a 7-wide grid of day circles from today
     to the due day (or due day to today when overdue); today white, due day orange/rose, earliest days fold into "+N".
@@ -171,3 +171,10 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
 - Entry points: Insights top bar, third "Share" action on `DeadlineHero` (so Deadlines screen and Home), deadline editor
   top bar (existing deadlines only).
 - Written without a compiler: if CI fails, read the `build-error` release.
+
+## Ranks removed (owner's request)
+
+- Rank and participants are gone from the whole app and from the database: the `Exam` fields, JSON, editor, detail,
+  Insights tile, PDF report and share card no longer have them, and `exams.rank` / `exams.participants` were dropped in
+  Supabase (migration `drop_exam_rank_participants`). `Store.withoutDroppedColumns` strips those two keys from queued
+  `exams` upserts written by older builds, so the server does not reject them. Do not reintroduce rank.

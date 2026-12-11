@@ -169,7 +169,6 @@ private fun examSection(pen: Pen, inp: ReportInput, ym: YearMonth) {
     val lo = scored.minByOrNull { it.second }
     val accs = scored.mapNotNull { it.first.score().accuracy }
     val rates = scored.mapNotNull { it.first.score().attemptRate }
-    val bestRank = scored.mapNotNull { it.first.rank }.minOrNull()
 
     pen.tiles(
         listOf(
@@ -183,7 +182,6 @@ private fun examSection(pen: Pen, inp: ReportInput, ym: YearMonth) {
     if (accs.isNotEmpty()) second.add(Pen.Tile("MCQ accuracy", num(accs.average()) + "%", pal.ink))
     if (rates.isNotEmpty()) second.add(Pen.Tile("MCQ attempted", num(rates.average()) + "%", pal.ink))
     if (delta != null) second.add(Pen.Tile("Vs last month", (if (delta >= 0) "+" else "") + num(delta) + " pts", if (delta >= 0) pal.good else pal.bad))
-    if (bestRank != null) second.add(Pen.Tile("Best rank", bestRank.toString(), pal.ink))
     if (second.isNotEmpty()) pen.tiles(second)
 
     val verdict = when {
@@ -222,17 +220,15 @@ private fun examSection(pen: Pen, inp: ReportInput, ym: YearMonth) {
     pen.bar("Below 50%", weak / total, weak.toString(), pal.bad)
 
     pen.sub("All exams", 110f)
-    val showRank = scored.any { it.first.rank != null }
     val rows = scored.map { (e, p) ->
         val s = e.score()
-        val base = listOf(dayLabel(LocalDate.parse(e.date)), e.name, cap(e.type), num(s.finalScore) + "/" + num(s.total), num(p) + "%")
-        if (showRank) base + (e.rank?.toString() ?: "-") else base
+        listOf(dayLabel(LocalDate.parse(e.date)), e.name, cap(e.type), num(s.finalScore) + "/" + num(s.total), num(p) + "%")
     }
     pen.table(
-        if (showRank) listOf("Date", "Exam", "Type", "Score", "%", "Rank") else listOf("Date", "Exam", "Type", "Score", "%"),
-        if (showRank) listOf(0.9f, 3.7f, 0.9f, 1.5f, 0.9f, 0.7f) else listOf(0.9f, 4.0f, 0.9f, 1.5f, 0.9f),
+        listOf("Date", "Exam", "Type", "Score", "%"),
+        listOf(0.9f, 4.0f, 0.9f, 1.5f, 0.9f),
         rows,
-        rightCols = if (showRank) setOf(3, 4, 5) else setOf(3, 4),
+        rightCols = setOf(3, 4),
         emCol = 4,
         em = scored.map { pctColor(pal, it.second) }
     )

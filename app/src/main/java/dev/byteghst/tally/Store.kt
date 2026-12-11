@@ -294,14 +294,14 @@ object Store {
         enqueue(Op("exams", "upsert", "", e.toJson().toString()))
     }
 
-    /** A fresh upcoming copy of an exam: same name, type, date, time and marks, with the result and rank cleared. */
+    /** A fresh upcoming copy of an exam: same name, type, date, time and marks, with the result cleared. */
     fun duplicateExam(id: String) {
         val e = exams.firstOrNull { it.id == id } ?: return
         saveExam(
             e.copy(
                 id = newId(), status = "upcoming",
                 mcqCorrect = null, mcqWrong = null, mcqUnanswered = null,
-                writtenObtained = null, manualScore = null, rank = null, participants = null
+                writtenObtained = null, manualScore = null
             )
         )
         toast.show("Exam duplicated")
@@ -385,7 +385,7 @@ object Store {
             val op = outbox.first()
             try {
                 if (op.kind == "upsert") {
-                    Api.rest("POST", op.table, op.body, "resolution=merge-duplicates,return=minimal")
+                    Api.rest("POST", op.table, withoutDroppedColumns(op.table, op.body), "resolution=merge-duplicates,return=minimal")
                 } else {
                     Api.rest("DELETE", "${op.table}?${op.filter}", null, "return=minimal")
                 }
@@ -398,6 +398,24 @@ object Store {
             saveOutbox()
             pending = outbox.size
         }
+    }
+
+    /**
+     * The exams.rank and exams.participants columns were dropped. Changes queued by an older build may still carry
+     * them, and the server would reject the whole row, so strip them before sending.
+     */
+    private fun withoutDroppedColumns(table: String, body: String?): String? {
+        if (table != "exams" || body == null || (!body.contains("\"rank\"") && !body.contains("\"participants\""))) return body
+        return runCatching {
+            val t = body.trim()
+            if (t.startsWith("[")) {
+                val a = JSONArray(t)
+                for (i in 0 until a.length()) a.optJSONObject(i)?.apply { remove("rank"); remove("participants") }
+                a.toString()
+            } else {
+                JSONObject(t).apply { remove("rank"); remove("participants") }.toString()
+            }
+        }.getOrDefault(body)
     }
 
     // ------------------------------------------------------------------ device copy

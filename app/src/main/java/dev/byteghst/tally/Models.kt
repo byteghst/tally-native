@@ -106,8 +106,6 @@ data class Exam(
     val mcqUnanswered: Int?,
     val writtenObtained: Double?,
     val manualScore: Double?,
-    val rank: Int?,
-    val participants: Int?,
     val notes: String?,
     val configId: String?
 ) {
@@ -131,7 +129,6 @@ data class Exam(
         .put("negative_mark_per_wrong", negative)
         .nul("mcq_correct", mcqCorrect).nul("mcq_wrong", mcqWrong).nul("mcq_unanswered", mcqUnanswered)
         .nul("written_marks_obtained", writtenObtained).nul("manual_score_override", manualScore)
-        .nul("rank", rank).nul("participants", participants)
         .nul("notes", notes).nul("config_id", configId)
 
     companion object {
@@ -153,8 +150,6 @@ data class Exam(
             mcqUnanswered = j.i("mcq_unanswered"),
             writtenObtained = j.d("written_marks_obtained"),
             manualScore = j.d("manual_score_override"),
-            rank = j.i("rank"),
-            participants = j.i("participants"),
             notes = j.s("notes"),
             configId = j.s("config_id")
         )

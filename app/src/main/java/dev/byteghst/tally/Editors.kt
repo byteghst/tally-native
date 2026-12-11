@@ -47,8 +47,6 @@ fun ExamEditScreen(id: String?) {
     var unanswered by remember { mutableStateOf(fi(existing?.mcqUnanswered)) }
     var written by remember { mutableStateOf(fs(existing?.writtenObtained)) }
     var manual by remember { mutableStateOf(fs(existing?.manualScore)) }
-    var rank by remember { mutableStateOf(fi(existing?.rank)) }
-    var participants by remember { mutableStateOf(fi(existing?.participants)) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -119,10 +117,6 @@ fun ExamEditScreen(id: String?) {
             }
             NumField(written, { written = it }, "Written marks obtained")
             NumField(manual, { manual = it }, "Manual score override")
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                NumField(rank, { rank = it }, "Rank", Modifier.weight(1f))
-                NumField(participants, { participants = it }, "Participants", Modifier.weight(1f))
-            }
             if (hasResult) {
                 Panel(color = cs.primaryContainer, corner = 28.dp) {
                     Text("Live score", style = MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer.copy(alpha = 0.7f))
@@ -156,7 +150,6 @@ fun ExamEditScreen(id: String?) {
                             mcqCorrect = correct.toIntOrNull(), mcqWrong = wrong.toIntOrNull(),
                             mcqUnanswered = unanswered.toIntOrNull(),
                             writtenObtained = parseNum(written), manualScore = parseNum(manual),
-                            rank = rank.toIntOrNull(), participants = participants.toIntOrNull(),
                             notes = notes.trim().ifEmpty { null }, configId = configId
                         )
                     )
