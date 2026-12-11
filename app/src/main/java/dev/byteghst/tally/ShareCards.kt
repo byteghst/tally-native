@@ -136,74 +136,94 @@ object ShareCards {
         backdrop(c)
         header(c, t.label)
 
-        val all = t.points
-        val values = all.map { it.pct }
-        val avg = values.average()
+        val pts = t.points
+        val values = pts.map { it.pct }
+        val n = pts.size
         val latest = values.last()
+        val avg = values.average()
+        // First occurrence of the highest and lowest result, marked on the line (same rule as the web card).
+        var hiIdx = 0
+        var loIdx = 0
+        values.forEachIndexed { i, v ->
+            if (v > values[hiIdx]) hiIdx = i
+            if (v < values[loIdx]) loIdx = i
+        }
+        val spread = hiIdx != loIdx
 
-        c.drawText("SCORE TREND", PAD, 262f, label(MUTED))
+        // Title + date range.
+        c.drawText("Exam score trend", PAD, 290f, CardFonts.paint(66f, INK, 700, true))
+        val range = rangeText(pts.first().date, pts.last().date) + " \u00B7 " + (if (n == 1) "1 exam" else "$n exams")
+        c.drawText(range, PAD, 342f, CardFonts.paint(30f, MUTED, 500, false))
 
-        // Big average and its caption.
-        val big = CardFonts.paint(150f, pctColor(avg), 800, true)
-        val avgText = num(avg) + "%"
-        c.drawText(avgText, PAD - 6f, 410f, big)
-        val capX = PAD + big.measureText(avgText) + 28f
-        val cap1 = CardFonts.paint(34f, INK, 600, false)
-        val cap2 = CardFonts.paint(30f, MUTED, 500, false)
-        c.drawText("average", capX, 352f, cap1)
-        c.drawText(if (values.size == 1) "from 1 exam" else "across ${values.size} exams", capX, 396f, cap2)
-
-        // Latest vs the average of everything before it.
-        if (values.size >= 2) {
-            val before = values.dropLast(1).average()
-            val delta = latest - before
-            val up = delta >= 0
-            val chipText = (if (up) "\u25B2 " else "\u25BC ") + num(Math.abs(delta)) + " pts"
-            val chipPaint = CardFonts.paint(30f, if (up) GOOD else BAD, 700, false)
-            val cw = chipPaint.measureText(chipText) + 44f
-            val chip = RectF(PAD, 440f, PAD + cw, 496f)
-            c.drawRoundRect(chip, 28f, 28f, fill(((if (up) GOOD else BAD) and 0x00FFFFFF) or 0x24000000))
-            c.drawText(chipText, chip.left + 22f, 479f, chipPaint)
-            c.drawText("latest ${num(latest)}% vs earlier average", chip.right + 20f, 479f, CardFonts.paint(28f, MUTED, 500, false))
+        // Stat row: latest, highest, lowest, average, split by thin dividers.
+        val cols = listOf(
+            Triple("LATEST", latest, ORANGE),
+            Triple("HIGHEST", values[hiIdx], GOOD),
+            Triple("LOWEST", values[loIdx], BAD),
+            Triple("AVERAGE", avg, INK)
+        )
+        val colW = (W - 2 * PAD) / cols.size
+        val statTop = 420f
+        cols.forEachIndexed { i, (lab, v, col) ->
+            val cx = PAD + i * colW + (if (i > 0) 26f else 0f)
+            c.drawText(lab, cx, statTop, label(MUTED).apply { textSize = 24f })
+            val txt = num(v) + "%"
+            c.drawText(txt, cx, statTop + 68f, fitPaint(txt, 58f, colW - 34f, col, 800, true))
+            if (i > 0) c.drawLine(cx - 26f, statTop - 26f, cx - 26f, statTop + 78f, stroke(GRID, 2f))
         }
 
-        // Chart panel.
-        val panel = RectF(PAD, 530f, W - PAD, 1050f)
-        c.drawRoundRect(panel, 44f, 44f, fill(PANEL))
-        val pts = all.takeLast(24)
-        val pv = pts.map { it.pct }
-        val minV = minOf(0.0, pv.minOrNull() ?: 0.0)
-        val maxV = maxOf(100.0, pv.maxOrNull() ?: 100.0)
-        val plot = RectF(panel.left + 96f, panel.top + 50f, panel.right - 44f, panel.bottom - 92f)
-        fun yOf(v: Double): Float = (plot.bottom - (v - minV) / (maxV - minV) * plot.height()).toFloat()
-        fun xOf(i: Int): Float =
-            if (pts.size == 1) plot.centerX() else plot.left + i * plot.width() / (pts.size - 1)
+        // Second line: change vs earlier average and best rank / accuracy.
+        var lineX = PAD
+        val lineY = 572f
+        if (n >= 2) {
+            val delta = latest - values.dropLast(1).average()
+            val up = delta >= 0
+            val chipText = (if (up) "\u25B2 " else "\u25BC ") + num(Math.abs(delta)) + " pts vs earlier average"
+            val chipPaint = CardFonts.paint(26f, if (up) GOOD else BAD, 700, false)
+            val cw = chipPaint.measureText(chipText) + 40f
+            c.drawRoundRect(RectF(lineX, lineY - 36f, lineX + cw, lineY + 14f), 25f, 25f, fill(((if (up) GOOD else BAD) and 0x00FFFFFF) or 0x24000000))
+            c.drawText(chipText, lineX + 20f, lineY, chipPaint)
+            lineX += cw + 16f
+        }
+        val extra = when {
+            t.bestRank != null -> "Best rank #" + t.bestRank
+            t.accuracy != null -> "Accuracy " + num(t.accuracy) + "%"
+            else -> null
+        }
+        if (extra != null) {
+            val ep = CardFonts.paint(26f, INK, 600, false)
+            val ew = ep.measureText(extra) + 40f
+            if (lineX + ew <= W - PAD) {
+                c.drawRoundRect(RectF(lineX, lineY - 36f, lineX + ew, lineY + 14f), 25f, 25f, fill(PANEL))
+                c.drawText(extra, lineX + 20f, lineY, ep)
+            }
+        }
 
-        val axis = CardFonts.paint(24f, MUTED, 500, false).apply { textAlign = Paint.Align.RIGHT }
-        val gridPaint = stroke(GRID, 2f)
+        // Chart panel with every exam.
+        val panel = RectF(PAD, 630f, W - PAD, 1210f)
+        c.drawRoundRect(panel, 44f, 44f, fill(PANEL))
+        val minV = minOf(0.0, values.min())
+        val maxV = maxOf(100.0, values.max())
+        val plot = RectF(panel.left + 88f, panel.top + 64f, panel.right - 40f, panel.bottom - 84f)
+        fun yOf(v: Double): Float = (plot.bottom - (v - minV) / (maxV - minV) * plot.height()).toFloat()
+        fun xOf(i: Int): Float = if (n == 1) plot.centerX() else plot.left + i * plot.width() / (n - 1)
+
+        val axis = CardFonts.paint(22f, MUTED, 500, false).apply { textAlign = Paint.Align.RIGHT }
         for (g in listOf(0.0, 25.0, 50.0, 75.0, 100.0)) {
             if (g < minV || g > maxV) continue
             val gy = yOf(g)
-            c.drawLine(plot.left, gy, plot.right, gy, gridPaint)
-            c.drawText(num(g), plot.left - 20f, gy + 8f, axis)
+            c.drawLine(plot.left, gy, plot.right, gy, stroke(GRID, 2f))
+            c.drawText(num(g), plot.left - 18f, gy + 8f, axis)
         }
 
-        val line = Path()
-        pts.forEachIndexed { i, p ->
-            val x = xOf(i)
-            val y = yOf(p.pct)
-            if (i == 0) {
-                line.moveTo(x, y)
-            } else {
-                val px = xOf(i - 1)
-                val py = yOf(pts[i - 1].pct)
-                val mx = (px + x) / 2f
-                line.cubicTo(mx, py, mx, y, x, y)
+        // Straight segments, soft fill under them.
+        if (n >= 2) {
+            val line = Path()
+            for (i in 0 until n) {
+                if (i == 0) line.moveTo(xOf(i), yOf(values[i])) else line.lineTo(xOf(i), yOf(values[i]))
             }
-        }
-        if (pts.size >= 2) {
             val area = Path(line).apply {
-                lineTo(xOf(pts.size - 1), plot.bottom)
+                lineTo(xOf(n - 1), plot.bottom)
                 lineTo(xOf(0), plot.bottom)
                 close()
             }
@@ -211,67 +231,65 @@ object ShareCards {
                 style = Paint.Style.FILL
                 shader = LinearGradient(
                     0f, plot.top, 0f, plot.bottom,
-                    (ORANGE and 0x00FFFFFF) or 0x66000000, ORANGE and 0x00FFFFFF, Shader.TileMode.CLAMP
+                    (ORANGE and 0x00FFFFFF) or 0x4D000000, ORANGE and 0x00FFFFFF, Shader.TileMode.CLAMP
                 )
             }
             c.drawPath(area, shade)
-            c.drawPath(line, stroke(ORANGE, 8f))
+            c.drawPath(line, stroke(ORANGE, 5f).apply { strokeCap = Paint.Cap.BUTT; strokeJoin = Paint.Join.MITER })
         }
 
-        // Every point a small dot; the best one green with a tag; the latest one a big ring.
-        val best = pts.indices.maxByOrNull { pts[it].pct } ?: 0
-        pts.forEachIndexed { i, p ->
-            if (i != best && i != pts.size - 1) c.drawCircle(xOf(i), yOf(p.pct), 7f, fill(ORANGE))
-        }
-        if (pts.size >= 2 && best != pts.size - 1) {
-            val bx = xOf(best)
-            val by = yOf(pts[best].pct)
-            c.drawCircle(bx, by, 12f, fill(GOOD))
-            val tag = "Best " + num(pts[best].pct) + "%"
-            val tp = CardFonts.paint(24f, GOOD, 700, false).apply { textAlign = Paint.Align.CENTER }
-            val tx = bx.coerceIn(plot.left + 60f, plot.right - 60f)
-            val ty = if (by - 26f < plot.top + 10f) by + 44f else by - 26f
-            c.drawText(tag, tx, ty, tp)
-        }
-        val lx = xOf(pts.size - 1)
-        val ly = yOf(pts.last().pct)
-        c.drawCircle(lx, ly, 20f, fill((ORANGE and 0x00FFFFFF) or 0x55000000))
-        c.drawCircle(lx, ly, 12f, fill(INK))
-        c.drawCircle(lx, ly, 7f, fill(ORANGE))
-
-        // X axis: first and last date of the plotted window.
-        val dl = CardFonts.paint(24f, MUTED, 500, false)
-        c.drawText(dayText(pts.first().date), plot.left, panel.bottom - 40f, dl)
-        if (pts.size >= 2) {
-            c.drawText(dayText(pts.last().date), plot.right, panel.bottom - 40f, dl.apply { textAlign = Paint.Align.RIGHT })
-        }
-        if (all.size > pts.size) {
-            val note = CardFonts.paint(22f, MUTED, 500, false).apply { textAlign = Paint.Align.CENTER }
-            c.drawText("last ${pts.size} of ${all.size}", plot.centerX(), panel.bottom - 40f, note)
+        // A dot for every exam: dark centre, orange ring. Size follows the spacing so dense charts stay readable.
+        val spacing = if (n <= 1) 60f else plot.width() / (n - 1)
+        val r = (spacing * 0.34f).coerceIn(4.5f, 10f)
+        val ringW = (r * 0.45f).coerceIn(2.5f, 4f)
+        for (i in 0 until n) {
+            if (spread && (i == hiIdx || i == loIdx)) continue
+            val x = xOf(i)
+            val y = yOf(values[i])
+            c.drawCircle(x, y, r, fill(PANEL))
+            c.drawCircle(x, y, r, stroke(ORANGE, ringW))
         }
 
-        // Three stat tiles.
-        val third = when {
-            t.bestRank != null -> Triple("#" + t.bestRank, "Best rank", INK)
-            t.accuracy != null -> Triple(num(t.accuracy) + "%", "Accuracy", pctColor(t.accuracy))
-            else -> Triple(values.size.toString(), "Exams", INK)
-        }
-        val top = values.max()
-        val tiles = listOf(
-            Triple(num(top) + "%", "Top score", pctColor(top)),
-            Triple(num(latest) + "%", "Latest", pctColor(latest)),
-            third
-        )
-        val gap = 24f
-        val tw = (W - 2 * PAD - 2 * gap) / 3f
-        tiles.forEachIndexed { i, (v, l, col) ->
-            val r = RectF(PAD + i * (tw + gap), 1078f, PAD + i * (tw + gap) + tw, 1218f)
-            c.drawRoundRect(r, 34f, 34f, fill(PANEL))
-            c.drawText(v, r.left + 28f, r.top + 72f, fitPaint(v, 54f, tw - 56f, col, 800, true))
-            c.drawText(l, r.left + 28f, r.top + 112f, CardFonts.paint(26f, MUTED, 500, false))
+        // Highest and lowest: big rings in green / rose, with a labelled tag.
+        if (spread) {
+            for ((idx, high) in listOf(hiIdx to true, loIdx to false)) {
+                val col = if (high) GOOD else BAD
+                val x = xOf(idx)
+                val y = yOf(values[idx])
+                c.drawCircle(x, y, 22f, fill((col and 0x00FFFFFF) or 0x33000000))
+                c.drawCircle(x, y, 13f, fill(INK))
+                c.drawCircle(x, y, 13f, stroke(col, 6f))
+                val tag = (if (high) "High " else "Low ") + num(values[idx]) + "%"
+                val tp = CardFonts.paint(26f, BG, 800, false)
+                val tw = tp.measureText(tag) + 32f
+                val th = 46f
+                var top = if (high) y - 34f - th else y + 34f
+                if (top < plot.top - 50f) top = y + 34f
+                if (top + th > plot.bottom + 10f) top = y - 34f - th
+                val left = (x - tw / 2f).coerceIn(panel.left + 16f, panel.right - 16f - tw)
+                c.drawRoundRect(RectF(left, top, left + tw, top + th), 23f, 23f, fill(col))
+                c.drawText(tag, left + 16f, top + 33f, tp)
+            }
+        } else {
+            c.drawCircle(xOf(0), yOf(values[0]), 13f, fill(INK))
+            c.drawCircle(xOf(0), yOf(values[0]), 13f, stroke(ORANGE, 6f))
         }
 
-        footer(c, rangeText(all.first().date, all.last().date))
+        // Latest exam: white centre so it stands out from the plain dots.
+        if (n >= 2 && n - 1 != hiIdx && n - 1 != loIdx) {
+            c.drawCircle(xOf(n - 1), yOf(latest), r + 3f, fill(INK))
+            c.drawCircle(xOf(n - 1), yOf(latest), r + 3f, stroke(ORANGE, ringW + 1f))
+        }
+
+        // X axis: up to 6 evenly spread dates so labels never collide.
+        val dl = CardFonts.paint(22f, MUTED, 500, false).apply { textAlign = Paint.Align.CENTER }
+        val ticks = if (n <= 6) (0 until n).toSet() else (0 until 6).map { Math.round(it * (n - 1) / 5.0).toInt() }.toSet()
+        for (i in ticks) {
+            val x = xOf(i).coerceIn(plot.left + 30f, plot.right - 30f)
+            c.drawText(dayText(pts[i].date), x, panel.bottom - 34f, dl)
+        }
+
+        footer(c, "Generated " + LocalDate.now().format(RANGE_FULL))
         return bmp
     }
 

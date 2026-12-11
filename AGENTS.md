@@ -157,8 +157,10 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
 
 - `ShareCards.kt` draws 1080 x 1350 PNG cards with `android.graphics` (same idea as `Report.kt`), always in the dark brand
   look: logo + "Tally." wordmark, orange glow, Figtree text and Bricolage Grotesque numbers (`CardFonts`, `'wght'` axis).
-  - Exam trend card (`trendJob`/`examTrend`): average, latest vs earlier average, smooth curve of the last 24 scores with
-    best point and latest ring, 3 tiles (top, latest, best rank or accuracy), date range. Uses the Insights type filter.
+  - Exam trend card (`trendJob`/`examTrend`), modelled on the upgraded web app's card (`drawExamTrendCard.ts`): title +
+    date range, stat row LATEST / HIGHEST / LOWEST / AVERAGE, change vs earlier average + best rank chip, then EVERY
+    exam plotted with straight segments and a ring dot each (dot size follows point spacing); the first highest and
+    lowest get big green/rose rings with "High x%" / "Low x%" tags; up to 6 date ticks. Uses the Insights type filter.
   - Deadline card (`deadlineJob`/`deadline`): category/priority pill, "DUE IN" / "OVERDUE" / "DONE" with a snapshot
     countdown, title (3 lines max), due line, and tally-mark groups (4 bars + slash) for days to go/overdue (1-40).
 - `ShareUi.kt`: `ShareCardButton(description) { ShareJob? }` (top-bar icon) and `ShareCardDialog(job)` (renders on
