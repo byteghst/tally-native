@@ -162,7 +162,8 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
     exam plotted with straight segments and a ring dot each (dot size follows point spacing); the first highest and
     lowest get big green/rose rings with "High x%" / "Low x%" tags; up to 6 date ticks. Uses the Insights type filter.
   - Deadline card (`deadlineJob`/`deadline`): category/priority pill, "DUE IN" / "OVERDUE" / "DONE" with a snapshot
-    countdown, title (3 lines max), due line, and tally-mark groups (4 bars + slash) for days to go/overdue (1-40).
+    countdown, title (3 lines max), due line, and date dots (`drawDateDots`): a 7-wide grid of day circles from today
+    to the due day (or due day to today when overdue); today white, due day orange/rose, earliest days fold into "+N".
 - `ShareUi.kt`: `ShareCardButton(description) { ShareJob? }` (top-bar icon) and `ShareCardDialog(job)` (renders on
   `Dispatchers.Default`, preview, Share / Save / Close). Share writes to `cache/share/` (old cards deleted) and uses the
   new `FileProvider` (authority `${applicationId}.share`, `res/xml/share_paths.xml`). Save goes to `Pictures/Tally` via

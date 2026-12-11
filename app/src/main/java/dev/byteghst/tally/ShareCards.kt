@@ -372,19 +372,22 @@ object ShareCards {
         c.drawText(dueLine, PAD + 28f, y, CardFonts.paint(36f, INK, 600, false))
         y += 40f
 
-        // Tally marks: one mark per day to go (or per day overdue), in the brand's 4 bars + slash groups.
+        // Date dots: one circle per calendar day from today to the due day (or from the due day to today when overdue).
         val day = d.dueDay()
-        val days = if (day == null) 0L else Math.abs(ChronoUnit.DAYS.between(now.toLocalDate(), day))
-        if (!d.done && days in 1L..40L) {
-            val caption = if (overdue) {
-                if (days == 1L) "1 day overdue" else "$days days overdue"
-            } else {
-                if (days == 1L) "1 day to go" else "$days days to go"
+        val today = now.toLocalDate()
+        val days = if (day == null) -1L else Math.abs(ChronoUnit.DAYS.between(today, day))
+        if (!d.done && day != null && days in 0L..366L) {
+            val caption = when {
+                overdue && days == 0L -> "overdue today"
+                overdue -> if (days == 1L) "1 day overdue" else "$days days overdue"
+                days == 0L -> "due today"
+                else -> if (days == 1L) "1 day to go" else "$days days to go"
             }
             y += 44f
-            c.drawText(caption.uppercase(Locale.ENGLISH), PAD, y, label(MUTED))
-            y += 36f
-            drawTallies(c, days.toInt(), PAD, y, 1225f, if (overdue) BAD else ORANGE)
+            c.drawText(caption.uppercase(Locale.ENGLISH), PAD, y, label(if (overdue) BAD else MUTED))
+            y += 30f
+            val from = if (day.isBefore(today)) day else today
+            drawDateDots(c, from, days.toInt() + 1, today, day, overdue, PAD, y, 1222f)
         } else if (d.done) {
             y += 70f
             drawCheck(c, PAD + 60f, y + 60f, 60f)
@@ -412,36 +415,72 @@ object ShareCards {
         return "$date \u00B7 $time"
     }
 
-    /** Groups of five: four bars and the orange slash, like the logo. Stops at [bottom]. */
-    private fun drawTallies(c: Canvas, count: Int, left: Float, top: Float, bottom: Float, slashColor: Int) {
-        val barW = 14f
-        val barGap = 22f
-        val barH = 96f
-        val groupW = 4 * barW + 3 * barGap
-        val groupGap = 58f
-        val rowGap = 36f
-        val perRow = ((W - 2 * PAD + groupGap) / (groupW + groupGap)).toInt().coerceAtLeast(1)
-        val bars = fill(INK)
-        val slash = stroke(slashColor, 15f)
-        var left5 = count
-        var row = 0
-        var col = 0
-        while (left5 > 0) {
-            val gx = left + col * (groupW + groupGap)
-            val gy = top + row * (barH + rowGap)
-            if (gy + barH > bottom) break
-            val n = minOf(left5, 5)
-            for (b in 0 until minOf(n, 4)) {
-                val bx = gx + b * (barW + barGap)
-                c.drawRoundRect(RectF(bx, gy, bx + barW, gy + barH), 3f, 3f, bars)
+    /**
+     * A week-wide grid of day circles (7 per row) from [from], [count] days long. Today is white, the due day is
+     * orange (rose when overdue), days in between are outlined (rose tinted when already past the due day).
+     * When the range does not fit above [bottom], the earliest days fold into one "+N" circle.
+     */
+    private fun drawDateDots(
+        c: Canvas, from: LocalDate, count: Int, today: LocalDate, due: LocalDate, overdue: Boolean,
+        left: Float, top: Float, bottom: Float
+    ) {
+        val perRow = 7
+        val gap = 28f
+        val d = (W - 2 * PAD - (perRow - 1) * gap) / perRow
+        val pitch = d + 22f
+        val rows = ((bottom - top + 22f) / pitch).toInt().coerceIn(1, 6)
+        val capacity = rows * perRow
+        val folded = if (count > capacity) count - capacity + 1 else 0
+        val shown = minOf(count, capacity)
+        val dueColor = if (overdue) BAD else ORANGE
+        val week = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
+        for (k in 0 until shown) {
+            val cx = left + (k % perRow) * (d + gap) + d / 2f
+            val cy = top + (k / perRow) * pitch + d / 2f
+            val r = d / 2f
+            if (k == 0 && folded > 0) {
+                c.drawCircle(cx, cy, r - 2f, stroke(0x40FFFFFF, 3f).apply {
+                    pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f, 10f), 0f)
+                })
+                val tp = CardFonts.paint(34f, MUTED, 700, true).apply { textAlign = Paint.Align.CENTER }
+                c.drawText("+$folded", cx, cy + 12f, tp)
+                continue
             }
-            if (n == 5) c.drawLine(gx - 14f, gy + barH * 0.72f, gx + groupW + 14f, gy + barH * 0.22f, slash)
-            left5 -= n
-            col++
-            if (col == perRow) {
-                col = 0
-                row++
+            val date = from.plusDays((k + folded).toLong())
+            val isToday = date == today
+            val isDue = date == due
+            val numColor: Int
+            val dayColor: Int
+            when {
+                isDue -> {
+                    c.drawCircle(cx, cy, r, fill(dueColor))
+                    if (isToday) c.drawCircle(cx, cy, r - 6f, stroke(INK, 4f))
+                    numColor = INK
+                    dayColor = 0xCCFFFFFF.toInt()
+                }
+                isToday -> {
+                    c.drawCircle(cx, cy, r, fill(INK))
+                    numColor = BG
+                    dayColor = 0xFF55555B.toInt()
+                }
+                overdue -> {
+                    c.drawCircle(cx, cy, r, fill((BAD and 0x00FFFFFF) or 0x2E000000))
+                    numColor = BAD
+                    dayColor = (BAD and 0x00FFFFFF) or 0xAA000000.toInt()
+                }
+                else -> {
+                    c.drawCircle(cx, cy, r - 1.5f, stroke(0x40FFFFFF, 3f))
+                    numColor = INK
+                    dayColor = MUTED
+                }
             }
+            val wp = CardFonts.paint(19f, dayColor, 700, false).apply {
+                textAlign = Paint.Align.CENTER
+                letterSpacing = 0.08f
+            }
+            c.drawText(date.format(week).uppercase(Locale.ENGLISH), cx, cy - d * 0.14f, wp)
+            val np = CardFonts.paint(d * 0.36f, numColor, 800, true).apply { textAlign = Paint.Align.CENTER }
+            c.drawText(date.dayOfMonth.toString(), cx, cy + d * 0.26f, np)
         }
     }
 
