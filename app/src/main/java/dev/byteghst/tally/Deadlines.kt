@@ -94,6 +94,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -397,7 +398,8 @@ private fun CountTile(
     content: Color,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    desc: String = label
 ) {
     var target by remember { mutableStateOf(0) }
     LaunchedEffect(value) { target = value }
@@ -413,13 +415,13 @@ private fun CountTile(
             }
             .padding(vertical = Space.s, horizontal = Space.xxs)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$value $label"
+                contentDescription = "$value $desc"
                 stateDescription = if (selected) "Filter on" else "Filter off"
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(v.toString(), style = MaterialTheme.typography.headlineSmall, color = content, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.85f), maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.85f), maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -562,7 +564,7 @@ private fun DeadlineSummary(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             CountTile(stats.overdue, "Overdue", cs.errorContainer, cs.onErrorContainer, active == "b:overdue", { onTile("b:overdue") }, Modifier.weight(1f))
             CountTile(stats.today, "Today", cs.primaryContainer, cs.onPrimaryContainer, active == "b:today", { onTile("b:today") }, Modifier.weight(1f))
-            CountTile(stats.soon, "Next 7 days", cs.tertiaryContainer, cs.onTertiaryContainer, active == "b:soon", { onTile("b:soon") }, Modifier.weight(1f))
+            CountTile(stats.soon, "Next 7", cs.tertiaryContainer, cs.onTertiaryContainer, active == "b:soon", { onTile("b:soon") }, Modifier.weight(1f), desc = "Next 7 days")
             CountTile(stats.done, "Done", cs.secondaryContainer, cs.onSecondaryContainer, active == "b:done", { onTile("b:done") }, Modifier.weight(1f))
         }
     }
