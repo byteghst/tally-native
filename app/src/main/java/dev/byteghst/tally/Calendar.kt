@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -325,13 +327,16 @@ private fun LegendFilters(hidden: Int, onToggle: (Mark) -> Unit) {
                     },
                     shape = CircleShape,
                     color = bg,
-                    modifier = Modifier.border(1.dp, cs.outlineVariant, CircleShape).semantics {
+                    // Border on the Surface itself and a full 48dp height, so the fill and the outline line up
+                    // with the touch target (a modifier border wrapped the target and left a gap around the fill).
+                    border = if (on) null else BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier.heightIn(min = 48.dp).semantics {
                         contentDescription = label
                         stateDescription = if (on) "Shown" else "Hidden"
                     }
                 ) {
                     Row(
-                        Modifier.padding(horizontal = Space.s, vertical = 8.dp),
+                        Modifier.heightIn(min = 48.dp).padding(horizontal = Space.m),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         MarkDot(mark, if (on) null else cs.outline)
