@@ -122,6 +122,22 @@ Written without a compiler on hand (phone-only workflow): the first CI run is th
   `UpdateInfo.notes` (the release body is the build's commit subject); the popup works with empty notes.
 - Not done: no unit tests; the accent is not synced across devices; Home Done/+1 day have no Undo.
 
+### Settings page declutter (`SettingsHub.kt` only)
+
+Written without a compiler: if CI fails, read the `build-error` release. Only `SettingsHub.kt` changed (plus this note).
+
+- Eleven labelled sections became five: **Profile** (name, default exam type), **Appearance** (theme, colors, accent picker),
+  **Reminders**, **More**, then Sign out. All settings, prefs and store calls are unchanged; only layout moved.
+- **Reminders** is one panel split by `TallyDivider` into Exams / Deadlines / Prayer groups (`GroupTitle`). It opens with a
+  health block: one "Reminders are on" line when notifications, exact alarms and battery are fine, otherwise only the rows
+  that need fixing (with the same Allow / Fix actions). The Firebase row shows only when `Push.status` is an error; "Not
+  configured" and "Ready" are no longer shown because there is nothing to do. The two test buttons are now one "Test" row
+  (Notify me, plus Test push only when `Push.status == "Ready"`).
+- **More** holds Scoring templates, Sync (status line + Sync now) and About Tally (version, "Build N available" note) as
+  `NavRow`s. The About screen still has Check for updates and Download; the update popup is untouched.
+- Removed as duplicates: the "Deadlines" button (reachable from Home and Calendar), "Open prayer times" (Home prayer card),
+  and the App panel's version / download / check buttons (they live on About).
+
 ## Rules
 
 - Never change the signing key or applicationId: it would break installing over the previous build.

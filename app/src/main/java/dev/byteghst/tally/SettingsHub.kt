@@ -18,7 +18,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.*
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.delay
@@ -91,12 +90,44 @@ private fun StatusRow(label: String, ok: Boolean, detail: String, action: String
     }
 }
 
+/** A tappable row that opens another screen: title, one line of detail, optional note and a chevron. */
+@Composable
+private fun NavRow(label: String, detail: String, note: String? = null, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = Space.xxs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        if (note != null) {
+            Text(note, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+            Spacer(Modifier.width(Space.xs))
+        }
+        Text("›", style = MaterialTheme.typography.titleLarge, color = cs.onSurfaceVariant)
+    }
+}
+
+/** Small heading for a group inside a panel (Exams, Deadlines, Prayer). */
+@Composable
+private fun GroupTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Space.xxs, bottom = Space.xs)
+    )
+}
+
 @Composable
 fun SettingsHub() {
     val nav = LocalNav.current
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
-    val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
@@ -125,110 +156,7 @@ fun SettingsHub() {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
-            SectionLabel("Notifications")
-            Panel(color = cs.surfaceContainerLow) {
-                StatusRow(
-                    "Notifications", notifOn,
-                    if (notifOn) "Allowed" else "Blocked. Reminders cannot show until you allow them.",
-                    if (notifOn) null else "Allow"
-                ) {
-                    if (Build.VERSION.SDK_INT >= 33) {
-                        permLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                    ctx.startActivity(
-                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }
-                StatusRow(
-                    "Exact alarms", exactOk,
-                    if (exactOk) "Reminders fire on the exact minute" else "Reminders may be late. Allow exact alarms.",
-                    if (exactOk) null else "Allow"
-                ) {
-                    if (Build.VERSION.SDK_INT >= 31) {
-                        ctx.startActivity(
-                            Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }
-                }
-                StatusRow(
-                    "Battery restriction", batteryOk,
-                    if (batteryOk) "Tally is not restricted, so push arrives instantly" else "Android may delay messages to save battery. Turn this off for Tally.",
-                    if (batteryOk) null else "Fix"
-                ) {
-                    ctx.startActivity(
-                        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }
-                StatusRow(
-                    "Push (Firebase)", Push.status == "Ready",
-                    when (Push.status) {
-                        "Ready" -> "This phone is registered for instant push"
-                        "Not configured" -> "Not set up yet. On-device reminders still work."
-                        "" -> "Starting"
-                        else -> Push.status
-                    }
-                )
-            }
-            SectionLabel("Remind me before exams")
-            Panel(color = cs.surfaceContainerLow) {
-                OffsetChips(NotifPrefs.exam) { NotifPrefs.updateExam(it) }
-            }
-            SectionLabel("Exam heads-up")
-            Panel(color = cs.surfaceContainerLow) {
-                SwitchRow("Evening before", "8:00 PM the night before each exam", NotifPrefs.eveningBefore) { NotifPrefs.updateEvening(it) }
-                Spacer(Modifier.height(6.dp))
-                SwitchRow("Morning briefing", "8:00 AM on days with an exam", NotifPrefs.morningBriefing) { NotifPrefs.updateMorning(it) }
-            }
-            SectionLabel("Remind me before deadlines")
-            Panel(color = cs.surfaceContainerLow) {
-                OffsetChips(NotifPrefs.deadline) { NotifPrefs.updateDeadline(it) }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Deadlines without a time count as 9:00 AM.",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
-                )
-            }
-            SectionLabel("Prayer reminders")
-            Panel(color = cs.surfaceContainerLow) {
-                SwitchRow("When a prayer begins", "A notification as each prayer time starts", PrayerPrefs.remindStart) { PrayerPrefs.updateStart(it) }
-                SwitchRow("${PrayerPlan.ENDING_WARNING_MIN} minutes before it ends", "Skipped for a prayer you have already ticked", PrayerPrefs.remindEnding) { PrayerPrefs.updateEnding(it) }
-                SwitchRow("Prohibited times", "A red alert when a time begins in which no prayer may be offered", PrayerPrefs.remindProhibited) { PrayerPrefs.updateProhibited(it) }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Times for ${PrayerPrefs.city}, worked out on this phone. Planned a week ahead and topped up whenever you open Tally.",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                ExpressiveButton("Open prayer times", { nav.push(Route.PrayerTimes) }, kind = BtnKind.Tonal)
-            }
-            Panel(color = cs.surfaceContainerLow) {
-                Text("Test", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                Spacer(Modifier.height(10.dp))
-                ExpressiveButton("Notify me now", { Notifier.test(ctx, null) }, kind = BtnKind.Tonal)
-                Spacer(Modifier.height(10.dp))
-                ExpressiveButton(
-                    if (testing) "Sending" else "Send a test push",
-                    {
-                        testing = true
-                        testResult = null
-                        scope.launch {
-                            testResult = Push.testRemote()
-                            testing = false
-                        }
-                    },
-                    kind = BtnKind.Tonal, enabled = !testing
-                )
-                testResult?.let {
-                    Spacer(Modifier.height(8.dp))
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                }
-            }
-
-            SectionLabel("Personal")
+            SectionLabel("Profile")
             Panel(color = cs.surfaceContainerLow) {
                 var nameText by remember { mutableStateOf(Store.userName) }
                 LaunchedEffect(Store.userName) { if (Store.userName != nameText.trim()) nameText = Store.userName }
@@ -249,6 +177,7 @@ fun SettingsHub() {
                     { Store.applyDefaultType(EXAM_TYPES[it]) }
                 )
             }
+
             SectionLabel("Appearance")
             Panel(color = cs.surfaceContainerLow) {
                 Text("Theme", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
@@ -265,48 +194,128 @@ fun SettingsHub() {
                     }
                 }
             }
-            SectionLabel("Exams")
+
+            SectionLabel("Reminders")
             Panel(color = cs.surfaceContainerLow) {
-                Text("Scoring templates", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                Text("Reusable marks and negative marking per exam type.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                Spacer(Modifier.height(12.dp))
-                ExpressiveButton("Manage templates", { nav.push(Route.Configs) }, kind = BtnKind.Tonal)
-                Spacer(Modifier.height(10.dp))
-                ExpressiveButton("Deadlines", { nav.push(Route.Deadlines()) }, kind = BtnKind.Tonal)
-            }
-            SectionLabel("Data")
-            Panel(color = cs.surfaceContainerLow) {
+                // System state: one calm line when everything works, and only the rows that need fixing otherwise.
+                val pushIssue = Push.status != "Ready" && Push.status != "Not configured" && Push.status != ""
+                if (notifOn && exactOk && batteryOk && !pushIssue) {
+                    StatusRow("Reminders are on", true, "Notifications, exact alarms and battery are all set")
+                } else {
+                    if (!notifOn) {
+                        StatusRow("Notifications blocked", false, "Reminders cannot show until you allow them.", "Allow") {
+                            if (Build.VERSION.SDK_INT >= 33) {
+                                permLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            ctx.startActivity(
+                                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                    if (!exactOk) {
+                        StatusRow("Exact alarms off", false, "Reminders may be late. Allow exact alarms.", "Allow") {
+                            if (Build.VERSION.SDK_INT >= 31) {
+                                ctx.startActivity(
+                                    Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
+                    if (!batteryOk) {
+                        StatusRow("Battery restricted", false, "Android may delay messages to save battery. Turn this off for Tally.", "Fix") {
+                            ctx.startActivity(
+                                Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                    if (pushIssue) StatusRow("Push problem", false, Push.status)
+                }
+
+                TallyDivider()
+                GroupTitle("Exams")
+                Text("Remind me before", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Spacer(Modifier.height(Space.xs))
+                OffsetChips(NotifPrefs.exam) { NotifPrefs.updateExam(it) }
+                Spacer(Modifier.height(Space.xs))
+                SwitchRow("Evening before", "8:00 PM the night before each exam", NotifPrefs.eveningBefore) { NotifPrefs.updateEvening(it) }
+                SwitchRow("Morning briefing", "8:00 AM on days with an exam", NotifPrefs.morningBriefing) { NotifPrefs.updateMorning(it) }
+
+                TallyDivider()
+                GroupTitle("Deadlines")
+                Text("Remind me before", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                Spacer(Modifier.height(Space.xs))
+                OffsetChips(NotifPrefs.deadline) { NotifPrefs.updateDeadline(it) }
+                Spacer(Modifier.height(Space.xs))
                 Text(
-                    when {
-                        Store.pending > 0 -> "${Store.pending} change(s) waiting to sync"
-                        Store.offline -> "Offline, showing saved data"
-                        else -> "Everything is synced"
-                    },
-                    style = MaterialTheme.typography.titleMedium, color = cs.onSurface
-                )
-                Spacer(Modifier.height(12.dp))
-                ExpressiveButton(if (Store.loading) "Syncing" else "Sync now", { Store.sync() }, kind = BtnKind.Tonal, enabled = !Store.loading)
-            }
-            SectionLabel("App")
-            Panel(color = cs.surfaceContainerLow) {
-                Text("Version 1.0.${BuildConfig.BUILD_NUMBER}", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
-                val u = Store.update
-                Text(
-                    if (u != null) "Build ${u.build} is available" else "Updates come from GitHub Releases",
+                    "Deadlines without a time count as 9:00 AM.",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
                 )
-                Spacer(Modifier.height(12.dp))
-                if (u != null) {
-                    ExpressiveButton("Download build ${u.build}", { uri.openUri(u.url) })
-                    Spacer(Modifier.height(10.dp))
-                }
-                ExpressiveButton(
-                    if (Store.checkingUpdate) "Checking" else "Check for updates",
-                    { Store.checkUpdate() }, kind = BtnKind.Tonal, enabled = !Store.checkingUpdate
+
+                TallyDivider()
+                GroupTitle("Prayer")
+                SwitchRow("When a prayer begins", "As each prayer time starts", PrayerPrefs.remindStart) { PrayerPrefs.updateStart(it) }
+                SwitchRow("${PrayerPlan.ENDING_WARNING_MIN} minutes before it ends", "Skipped if you have already ticked it", PrayerPrefs.remindEnding) { PrayerPrefs.updateEnding(it) }
+                SwitchRow("Prohibited times", "When no prayer may be offered", PrayerPrefs.remindProhibited) { PrayerPrefs.updateProhibited(it) }
+                Text(
+                    "Times for ${PrayerPrefs.city}, worked out on this phone.",
+                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
                 )
-                Spacer(Modifier.height(10.dp))
-                ExpressiveButton("About Tally", { nav.push(Route.About) }, kind = BtnKind.Tonal)
+
+                TallyDivider()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Test", style = MaterialTheme.typography.titleMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { Notifier.test(ctx, null) }) { Text("Notify me") }
+                    if (Push.status == "Ready") {
+                        TextButton(
+                            onClick = {
+                                testing = true
+                                testResult = null
+                                scope.launch {
+                                    testResult = Push.testRemote()
+                                    testing = false
+                                }
+                            },
+                            enabled = !testing
+                        ) { Text(if (testing) "Sending" else "Test push") }
+                    }
+                }
+                testResult?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                }
             }
+
+            SectionLabel("More")
+            Panel(color = cs.surfaceContainerLow) {
+                NavRow("Scoring templates", "Marks and negative marking per exam type") { nav.push(Route.Configs) }
+                TallyDivider()
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Sync", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                        Text(
+                            when {
+                                Store.pending > 0 -> "${Store.pending} change(s) waiting to sync"
+                                Store.offline -> "Offline, showing saved data"
+                                else -> "Everything is synced"
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { Store.sync() }, enabled = !Store.loading) {
+                        Text(if (Store.loading) "Syncing" else "Sync now")
+                    }
+                }
+                TallyDivider()
+                val u = Store.update
+                NavRow(
+                    "About Tally", "Version 1.0.${BuildConfig.BUILD_NUMBER}",
+                    note = if (u != null) "Build ${u.build} available" else null
+                ) { nav.push(Route.About) }
+            }
+
             Spacer(Modifier.height(6.dp))
             ExpressiveButton("Sign out", { confirm = true }, Modifier.fillMaxWidth(), kind = BtnKind.Danger)
         }
