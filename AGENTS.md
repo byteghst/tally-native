@@ -203,5 +203,9 @@ Written without a compiler: if CI fails, read the `build-error` release. Only `S
   so a failed or 12h-late push still shows in the app.
 - `Quotes.kt` (data, `quotes.json` cache, style and seen prefs, notification intent), `QuoteCard.kt` (1080x1350 PNG,
   Noto Serif Bengali for both languages), `QuoteUi.kt` (Home card, full screen, archive).
-- Never add an invented quote or author. New quotes need a checkable source and the owner's approval.
+- Quotes publish automatically (migration `automatic_daily_quote`): pg_cron job `publish-daily-quote` (01:00 UTC, 7 AM
+  Dhaka) calls `publish_daily_quote()`, which moves one row from `quote_pool` into `daily_quotes`. Unused rows go first,
+  then the least recently shown. There is no admin posting step; do not build one.
+- The owner approves any quote that does not contradict religious beliefs. Add quotes to `quote_pool` only with a
+  checkable source. Never add an invented quote or author.
 - The notification tap opens `Route.Quote` through the `type` / `quoteId` intent extras (`launchMode=singleTop`).
