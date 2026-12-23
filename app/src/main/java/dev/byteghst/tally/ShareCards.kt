@@ -593,31 +593,20 @@ object ShareCards {
     }
 }
 
-/** Figtree for text, Bricolage Grotesque for display numbers; both are variable fonts fetched at build time. */
+/** Figtree for text, Bricolage Grotesque for display numbers, Tiro Bangla for Bangla. */
 private object CardFonts {
-    private var text: Typeface? = null
-    private var display: Typeface? = null
-    private var loaded = false
+    private lateinit var app: Context
 
-    @Synchronized
     fun load(ctx: Context) {
-        if (loaded) return
-        loaded = true
-        text = runCatching { ctx.resources.getFont(R.font.figtree) }.getOrNull()
-        display = runCatching { ctx.resources.getFont(R.font.bricolage_grotesque) }.getOrNull() ?: text
+        app = ctx.applicationContext
     }
 
-    fun paint(size: Float, color: Int, weight: Int, display: Boolean): Paint {
-        val base = if (display) this.display else text
-        return Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    // The weight is baked into the typeface: setting Paint.fontVariationSettings would drop the Bangla fallback.
+    fun paint(size: Float, color: Int, weight: Int, display: Boolean): Paint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             textSize = size
-            if (base != null) {
-                typeface = base
-                fontVariationSettings = "'wght' $weight"
-            } else {
-                typeface = Typeface.create(Typeface.SANS_SERIF, weight.coerceIn(1, 1000), false)
-            }
+            typeface = Fonts.res(app, if (display) R.font.bricolage_grotesque else R.font.figtree, weight)
+                ?: Typeface.create(Typeface.SANS_SERIF, weight.coerceIn(1, 1000), false)
         }
-    }
 }

@@ -35,7 +35,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -162,21 +161,21 @@ private val AppShapes = Shapes(
 )
 
 /**
- * Fonts: Bricolage Grotesque for headings and numbers, Figtree for everything else.
+ * Fonts: Bricolage Grotesque for headings and numbers, Figtree for everything else, Tiro Bangla for Bangla.
  * Both are variable fonts downloaded into res/font by CI (scripts/fetch-fonts.sh).
  */
 internal val HeadingFont = FontFamily(
-    Font(R.font.bricolage_grotesque, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.bricolage_grotesque, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.bricolage_grotesque, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
-    Font(R.font.bricolage_grotesque, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800)))
+    BanglaFallbackFont(R.font.bricolage_grotesque, FontWeight.Medium),
+    BanglaFallbackFont(R.font.bricolage_grotesque, FontWeight.SemiBold),
+    BanglaFallbackFont(R.font.bricolage_grotesque, FontWeight.Bold),
+    BanglaFallbackFont(R.font.bricolage_grotesque, FontWeight.ExtraBold)
 )
 
 internal val BodyFont = FontFamily(
-    Font(R.font.figtree, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.figtree, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.figtree, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.figtree, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
+    BanglaFallbackFont(R.font.figtree, FontWeight.Normal),
+    BanglaFallbackFont(R.font.figtree, FontWeight.Medium),
+    BanglaFallbackFont(R.font.figtree, FontWeight.SemiBold),
+    BanglaFallbackFont(R.font.figtree, FontWeight.Bold)
 )
 
 /** The daily quote's font, Bangla and English. */
@@ -186,8 +185,8 @@ internal val QuoteFont = FontFamily(
     Font(R.font.hind_siliguri_bold, FontWeight.Bold)
 )
 
-// Bricolage and Figtree have no Bengali glyphs, so those characters come from the system font. Keeping the half-leading
-// (Trim.None) and centring the line stops their taller marks being cut off in tight line boxes.
+// Bangla comes from the Tiro Bangla fallback (Fonts.kt), whose marks are taller than the Latin ones. Keeping the half-leading
+// (Trim.None) and centring the line stops those marks being cut off in tight line boxes.
 private val TallLineStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 private fun TextStyle.body(weight: FontWeight? = null): TextStyle =

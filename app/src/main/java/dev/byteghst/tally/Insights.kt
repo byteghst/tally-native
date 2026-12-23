@@ -203,7 +203,7 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
                 val h = size.height
                 val padT = 46.dp.toPx()
                 val padB = 30.dp.toPx()
-                val labelStyle = TextStyle(color = labelColor, fontSize = 10.sp)
+                val labelStyle = TextStyle(fontFamily = BodyFont, color = labelColor, fontSize = 10.sp)
                 for (g in listOf(0.0, 25.0, 50.0, 75.0, 100.0)) {
                     val y = padT + (h - padT - padB) * (1f - ((g - minV) / (maxV - minV)).toFloat())
                     val lay = measurer.measure(num(g), labelStyle)
@@ -248,8 +248,8 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
                             drawLine(grid, Offset(0f, y), Offset(w, y), 0.6f.dp.toPx(), pathEffect = dash)
                         }
 
-                        val labelStyle = TextStyle(color = labelColor, fontSize = 10.sp)
-                        val selStyle = TextStyle(color = cs.onSurface, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        val labelStyle = TextStyle(fontFamily = BodyFont, color = labelColor, fontSize = 10.sp)
+                        val selStyle = TextStyle(fontFamily = BodyFont, color = cs.onSurface, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         for (i in 0 until n) {
                             val lay = measurer.measure(shortDate(scored[i].first.date), if (i == si) selStyle else labelStyle)
                             val lx = (xs[i] - lay.size.width / 2f).coerceIn(0f, w - lay.size.width)
@@ -286,7 +286,7 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
                                 drawCircle(good.copy(alpha = 0.18f), 17.dp.toPx(), Offset(x, y))
                                 drawPath(starPath(x, y, 11.dp.toPx()), surface)
                                 drawPath(starPath(x, y, 9.dp.toPx()), good)
-                                val lay = measurer.measure("HIGH " + num(values[hiIdx]) + "%", TextStyle(color = surface, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                                val lay = measurer.measure("HIGH " + num(values[hiIdx]) + "%", TextStyle(fontFamily = BodyFont, color = surface, fontSize = 10.sp, fontWeight = FontWeight.Bold))
                                 val pw = lay.size.width + 14.dp.toPx()
                                 val ph = lay.size.height + 6.dp.toPx()
                                 val px = (x - pw / 2f).coerceIn(0f, w - pw)
@@ -301,7 +301,7 @@ private fun TrendCard(scored: List<Pair<Exam, Double>>) {
                                 drawCircle(bad.copy(alpha = 0.18f), 15.dp.toPx(), Offset(x, y))
                                 drawPath(triDownPath(x, y, 9.dp.toPx()), surface)
                                 drawPath(triDownPath(x, y, 7.dp.toPx()), bad)
-                                val lay = measurer.measure("LOW " + num(values[loIdx]) + "%", TextStyle(color = surface, fontSize = 10.sp, fontWeight = FontWeight.Bold))
+                                val lay = measurer.measure("LOW " + num(values[loIdx]) + "%", TextStyle(fontFamily = BodyFont, color = surface, fontSize = 10.sp, fontWeight = FontWeight.Bold))
                                 val pw = lay.size.width + 14.dp.toPx()
                                 val ph = lay.size.height + 6.dp.toPx()
                                 val px = (x - pw / 2f).coerceIn(0f, w - pw)

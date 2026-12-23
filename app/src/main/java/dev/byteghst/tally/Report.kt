@@ -327,30 +327,25 @@ private fun prayerSection(pen: Pen, inp: ReportInput, ym: YearMonth) {
 /**
  * Uses Technor when `assets/fonts/technor_regular.ttf` (and optionally `technor_bold.ttf`) are bundled,
  * otherwise falls back to the app's own Figtree.
+ * Bangla is drawn in Tiro Bangla either way.
  */
 private object RptFonts {
     var regular: Typeface = Typeface.SANS_SERIF
     var bold: Typeface = Typeface.DEFAULT_BOLD
-    var variable = false
     private var loaded = false
 
     @Synchronized
     fun load(ctx: Context) {
         if (loaded) return
         loaded = true
-        val ar = runCatching { Typeface.createFromAsset(ctx.assets, "fonts/technor_regular.ttf") }.getOrNull()
-        val ab = runCatching { Typeface.createFromAsset(ctx.assets, "fonts/technor_bold.ttf") }.getOrNull()
+        val ar = Fonts.asset(ctx, "fonts/technor_regular.ttf", 400)
         if (ar != null) {
             regular = ar
-            bold = ab ?: ar
+            bold = Fonts.asset(ctx, "fonts/technor_bold.ttf", 700) ?: ar
             return
         }
-        val f = runCatching { ctx.resources.getFont(R.font.figtree) }.getOrNull()
-        if (f != null) {
-            regular = f
-            bold = f
-            variable = true
-        }
+        Fonts.res(ctx, R.font.figtree, 400)?.let { regular = it }
+        Fonts.res(ctx, R.font.figtree, 700)?.let { bold = it }
     }
 }
 
@@ -399,7 +394,6 @@ private class Pen(val bw: Boolean, private val title: String, private val month:
             textAlign = align
             wordSpacing = size * 0.2f
             typeface = if (bold) RptFonts.bold else RptFonts.regular
-            if (bold && RptFonts.variable) fontVariationSettings = "'wght' 700"
         }
 
     private fun fill(color: Int): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

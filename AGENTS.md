@@ -23,6 +23,8 @@ finish features end to end. Builds happen in GitHub Actions; read failures from 
 - `Store.kt` is the single source of truth: observable lists, device cache (JSON files) and an ordered outbox.
 - Package/applicationId `dev.byteghst.tally`. versionCode = 10000 + CI run number.
 - Fonts are fetched at build time (`scripts/fetch-fonts.sh`) into `res/font`; they are git-ignored.
+- Bangla is Tiro Bangla everywhere, via the custom fallback in `Fonts.kt` (Compose and canvas/PDF). The daily quote
+  stays Hind Siliguri. Don't set `Paint.fontVariationSettings` on those typefaces; it drops the fallback.
 - Signing: repo secrets `KEYSTORE_BASE64` + `KEYSTORE_PASSWORD` (alias `tally`). A brand-new key made for this app.
 
 ## Status
