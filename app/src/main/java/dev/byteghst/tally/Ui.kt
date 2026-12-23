@@ -2,6 +2,7 @@
 
 package dev.byteghst.tally
 
+import androidx.compose.foundation.text.TextAutoSize
 import android.os.Build
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -329,7 +330,20 @@ fun ScreenFrame(
     Box(modifier.fillMaxSize().background(cs.surface)) {
         Column(Modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection)) {
             LargeFlexibleTopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    // Shrinks a long title (e.g. the home greeting) so it stays whole on one line.
+                    Text(
+                        title,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = 14.sp,
+                            maxFontSize = LocalTextStyle.current.fontSize,
+                            stepSize = 0.5.sp
+                        )
+                    )
+                },
                 subtitle = subtitleContent,
                 navigationIcon = {
                     if (onBack != null) {
