@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose { }
             }
-            TallyTheme { Root() }
+            TallyTheme { RoundedPress { Root() } }
         }
     }
 
