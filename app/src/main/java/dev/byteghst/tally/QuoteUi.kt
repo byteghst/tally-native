@@ -83,7 +83,7 @@ fun HomeQuoteCard(q: Quote) {
                     }
                 }
                 Spacer(Modifier.height(Space.xxs))
-                Text(q.text, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(q.text, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = QuoteFont), color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -214,7 +214,7 @@ fun QuoteArchiveScreen() {
                 stickyHeader(key = month) { SectionLabel(month, Modifier.fillMaxWidth().background(cs.surface)) }
                 items(quotes, key = { it.id }) { q ->
                     Panel(color = cs.surfaceContainerLow) {
-                        Text(q.text, style = MaterialTheme.typography.bodyLarge, color = cs.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(q.text, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = QuoteFont), color = cs.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(Space.xxs))
                         Text(q.author + " \u00B7 " + q.date.format(QUOTE_DATE), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         Row {

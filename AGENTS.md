@@ -202,7 +202,7 @@ Written without a compiler: if CI fails, read the `build-error` release. Only `S
   paths set `failed`; the trigger `quote_failed_to_sent` (migration `quotes_always_become_sent`) turns that into `sent`,
   so a failed or 12h-late push still shows in the app.
 - `Quotes.kt` (data, `quotes.json` cache, style and seen prefs, notification intent), `QuoteCard.kt` (1080x1350 PNG,
-  Noto Serif Bengali for both languages), `QuoteUi.kt` (Home card, full screen, archive).
+  Hind Siliguri for both languages, on the Home card and archive too), `QuoteUi.kt` (Home card, full screen, archive).
 - Quotes publish automatically (migration `automatic_daily_quote`): pg_cron job `publish-daily-quote` (01:00 UTC, 7 AM
   Dhaka) calls `publish_daily_quote()`, which moves one row from `quote_pool` into `daily_quotes`. Unused rows go first,
   then the least recently shown. There is no admin posting step; do not build one.

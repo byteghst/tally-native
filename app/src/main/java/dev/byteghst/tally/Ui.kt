@@ -179,7 +179,14 @@ internal val BodyFont = FontFamily(
     Font(R.font.figtree, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
 )
 
-// The fonts have no Bengali glyphs, so those characters come from the system font. Keeping the half-leading
+/** The daily quote's font, Bangla and English. */
+internal val QuoteFont = FontFamily(
+    Font(R.font.hind_siliguri_regular, FontWeight.Normal),
+    Font(R.font.hind_siliguri_medium, FontWeight.Medium),
+    Font(R.font.hind_siliguri_bold, FontWeight.Bold)
+)
+
+// Bricolage and Figtree have no Bengali glyphs, so those characters come from the system font. Keeping the half-leading
 // (Trim.None) and centring the line stops their taller marks being cut off in tight line boxes.
 private val TallLineStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 

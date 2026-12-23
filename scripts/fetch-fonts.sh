@@ -7,5 +7,8 @@ mkdir -p "$DIR"
 BASE="https://raw.githubusercontent.com/google/fonts/main/ofl"
 curl -fsSL --retry 3 -o "$DIR/bricolage_grotesque.ttf" "$BASE/bricolagegrotesque/BricolageGrotesque%5Bopsz,wdth,wght%5D.ttf"
 curl -fsSL --retry 3 -o "$DIR/figtree.ttf" "$BASE/figtree/Figtree%5Bwght%5D.ttf"
-curl -fsSL --retry 3 -o "$DIR/noto_serif_bengali.ttf" "$BASE/notoserifbengali/NotoSerifBengali%5Bwdth,wght%5D.ttf"
+# Hind Siliguri (daily quote, Bangla + English) ships as static weights.
+for w in Regular Medium Bold; do
+  curl -fsSL --retry 3 -o "$DIR/hind_siliguri_${w,,}.ttf" "$BASE/hindsiliguri/HindSiliguri-$w.ttf"
+done
 ls -l "$DIR"

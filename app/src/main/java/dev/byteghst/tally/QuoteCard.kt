@@ -16,7 +16,7 @@ import java.util.Locale
 
 val QUOTE_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
-/** 1080 x 1350 quote card. Noto Serif Bengali covers Bangla and English, so both get the same serif. */
+/** 1080 x 1350 quote card. Hind Siliguri covers Bangla and English, so both get the same font. */
 object QuoteCard {
     private const val PAD = 90f
     private const val WIDTH = 900
@@ -60,12 +60,18 @@ object QuoteCard {
             }
         }
 
-        val font = runCatching { ctx.resources.getFont(R.font.noto_serif_bengali) }.getOrNull() ?: Typeface.SERIF
+        fun load(id: Int) = runCatching { ctx.resources.getFont(id) }.getOrNull() ?: Typeface.SANS_SERIF
+        val regular = load(R.font.hind_siliguri_regular)
+        val medium = load(R.font.hind_siliguri_medium)
+        val bold = load(R.font.hind_siliguri_bold)
         fun paint(size: Float, color: Int, weight: Int) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = font
+            typeface = when {
+                weight >= 700 -> bold
+                weight >= 500 -> medium
+                else -> regular
+            }
             textSize = size
             this.color = color
-            fontVariationSettings = "'wght' $weight"
         }
         fun layout(text: String, p: TextPaint): StaticLayout =
             StaticLayout.Builder.obtain(text, 0, text.length, p, WIDTH)
