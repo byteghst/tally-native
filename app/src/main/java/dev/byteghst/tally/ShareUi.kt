@@ -123,7 +123,7 @@ fun ShareCardDialog(job: ShareJob, onClose: () -> Unit) {
     )
 }
 
-private fun shareImage(ctx: Context, uri: Uri) {
+fun shareImage(ctx: Context, uri: Uri) {
     val send = Intent(Intent.ACTION_SEND).setType("image/png")
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

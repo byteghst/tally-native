@@ -43,6 +43,8 @@ sealed interface Route {
     data class Deadlines(val focus: String? = null) : Route
     data object PrayerTimes : Route
     data object About : Route
+    data class Quote(val id: String?) : Route
+    data object QuoteArchive : Route
     /** [date] (yyyy-mm-dd) pre-fills the due date of a new deadline, e.g. from the calendar. */
     data class DeadlineEdit(val id: String?, val date: String? = null) : Route
 }
@@ -95,6 +97,7 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) Quotes.handleIntent(intent)
         setContent {
             val dark = isDark()
             DisposableEffect(dark) {
@@ -107,6 +110,11 @@ class MainActivity : ComponentActivity() {
             }
             TallyTheme { Root() }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        Quotes.handleIntent(intent)
     }
 }
 
@@ -148,6 +156,12 @@ private fun Main() {
     BackHandler(enabled = nav.stack.isNotEmpty()) { nav.pop() }
     AskNotificationPermission()
     UpdateDialog()
+    LaunchedEffect(Quotes.openRequest) {
+        val id = Quotes.openRequest ?: return@LaunchedEffect
+        Quotes.openRequest = null
+        nav.stack.clear()
+        nav.push(Route.Quote(id.ifEmpty { null }))
+    }
     Box(Modifier.fillMaxSize()) {
         Shell()
         val entry = Entry(nav.stack.lastOrNull(), nav.stack.size)
@@ -155,7 +169,11 @@ private fun Main() {
             targetState = entry,
             transitionSpec = {
                 // Shared axis (X): the new screen slides in a short way and fades in; the old one fades out.
-                if (targetState.depth > initialState.depth) {
+                if (targetState.route is Route.Quote && targetState.depth > initialState.depth) {
+                    // The quote page unfolds by itself from the Home card.
+                    (EnterTransition.None togetherWith ExitTransition.None)
+                        .apply { targetContentZIndex = 1f }
+                } else if (targetState.depth > initialState.depth) {
                     (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { (it * 0.14f).toInt() } + fadeIn(tween(240, delayMillis = 40)))
                         .togetherWith(fadeOut(tween(120)))
                         .apply { targetContentZIndex = 1f }
@@ -170,7 +188,7 @@ private fun Main() {
             val r = en.route
             if (r != null) {
                 Box(
-                    Modifier.fillMaxSize().background(cs.surface)
+                    Modifier.fillMaxSize().background(if (r is Route.Quote) androidx.compose.ui.graphics.Color.Transparent else cs.surface)
                         .pointerInput(Unit) { detectTapGestures { } }
                 ) {
                     when (r) {
@@ -182,6 +200,8 @@ private fun Main() {
                         Route.PrayerTimes -> PrayerScreen()
                         is Route.DeadlineEdit -> DeadlineEditScreen(r.id, r.date)
                         Route.About -> AboutScreen()
+                        is Route.Quote -> QuoteScreen(r.id)
+                        Route.QuoteArchive -> QuoteArchiveScreen()
                     }
                 }
             }

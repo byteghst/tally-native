@@ -211,6 +211,7 @@ fun HomeScreen() {
                 verticalArrangement = Arrangement.spacedBy(Space.s)
             ) {
                 if (Store.offline || Store.pending > 0) item(key = "banner") { SyncBanner() }
+                Quotes.list.firstOrNull()?.let { q -> item(key = "quote") { HomeQuoteCard(q) } }
                 item(key = "next") {
                     if (first) {
                         SkeletonBlock(Modifier.fillMaxWidth().height(196.dp), Radius.xl)

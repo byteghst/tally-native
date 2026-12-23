@@ -113,10 +113,12 @@ object Notifier {
         null
     }
 
-    fun post(ctx: Context, channel: String, tag: String, title: String, body: String) {
+    fun post(ctx: Context, channel: String, tag: String, title: String, body: String, quoteId: String? = null) {
+        val tap = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (channel == CH_QUOTES) tap.putExtra("type", "quote").putExtra("quoteId", quoteId.orEmpty())
         val open = PendingIntent.getActivity(
             ctx, tag.hashCode(),
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            tap,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val n = NotificationCompat.Builder(ctx, channel)
@@ -412,7 +414,7 @@ class TallyMessagingService : FirebaseMessagingService() {
                 )
             }
             "test" -> Notifier.test(this, d["sentAt"]?.toLongOrNull())
-            else -> m.notification?.let { Notifier.post(this, Notifier.CH_QUOTES, "quote", it.title ?: "Tally", it.body.orEmpty()) }
+            else -> m.notification?.let { Notifier.post(this, Notifier.CH_QUOTES, "quote", it.title ?: "Tally", it.body.orEmpty(), d["quoteId"]) }
         }
     }
 }

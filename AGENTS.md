@@ -31,7 +31,7 @@ Done: auth, exams CRUD + scoring, templates, deadlines, calendar, insights chart
 check, exam/deadline reminders (`Notif.kt`), the prayer feature, the Home deadline card with live countdown, interactive
 Deadlines filters/actions and custom accent colors (all below).
 
-Not ported yet from the web app: daily-quote push (FCM + edge function), import of old data. Share cards: done (below).
+Not ported yet from the web app: import of old data. Share cards: done (below).
 
 ### Prayer feature (latest change)
 
@@ -194,3 +194,14 @@ Written without a compiler: if CI fails, read the `build-error` release. Only `S
   Insights tile, PDF report and share card no longer have them, and `exams.rank` / `exams.participants` were dropped in
   Supabase (migration `drop_exam_rank_participants`). `Store.withoutDroppedColumns` strips those two keys from queued
   `exams` upserts written by older builds, so the server does not reject them. Do not reintroduce rank.
+
+## Daily page (daily quotes)
+
+- Table `daily_quotes`; users read only `status = 'sent'`. The client also filters on it (admins can read all rows).
+- `dispatch-notifications` (deployed in Supabase, source not in this repo) goes scheduled > sending > sent. Its failure
+  paths set `failed`; the trigger `quote_failed_to_sent` (migration `quotes_always_become_sent`) turns that into `sent`,
+  so a failed or 12h-late push still shows in the app.
+- `Quotes.kt` (data, `quotes.json` cache, style and seen prefs, notification intent), `QuoteCard.kt` (1080x1350 PNG,
+  Noto Serif Bengali for both languages), `QuoteUi.kt` (Home card, full screen, archive).
+- Never add an invented quote or author. New quotes need a checkable source and the owner's approval.
+- The notification tap opens `Route.Quote` through the `type` / `quoteId` intent extras (`launchMode=singleTop`).

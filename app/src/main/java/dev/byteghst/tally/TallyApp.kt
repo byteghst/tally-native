@@ -25,6 +25,7 @@ class TallyApp : Application() {
         NotifPrefs.init(this)
         Push.init(this)
         PrayerPrefs.init(this)
+        Quotes.init(this)
         Store.init(this)
 
         // Whenever data, reminder choices or the account change, the on-device alarms are rebuilt.

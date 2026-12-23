@@ -223,6 +223,7 @@ object Store {
         if (!signedIn) return
         loading = true
         try {
+            Quotes.refresh()
             flush()
             // While changes are still waiting to upload, the device copy is the truth.
             if (outbox.isEmpty()) {
