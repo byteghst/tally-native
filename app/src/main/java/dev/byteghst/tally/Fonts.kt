@@ -14,7 +14,6 @@ import androidx.compose.ui.text.font.FontStyle as ComposeFontStyle
 /**
  * Typefaces with Tiro Bangla as the Bangla fallback: the Latin font draws what it can, Tiro Bangla draws Bangla, and
  * the system font draws anything else. Tiro Bangla has one weight, so Android emboldens it for heavy styles.
- * The daily quote does not use this; it stays in Hind Siliguri.
  */
 object Fonts {
     private val cache = HashMap<String, Typeface>()
