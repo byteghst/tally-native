@@ -24,7 +24,7 @@ finish features end to end. Builds happen in GitHub Actions; read failures from 
 - Package/applicationId `dev.byteghst.tally`. versionCode = 10000 + CI run number.
 - Fonts are fetched at build time (`scripts/fetch-fonts.sh`) into `res/font`; they are git-ignored.
 - Bangla is Tiro Bangla everywhere, via the custom fallback in `Fonts.kt` (Compose and canvas/PDF). The daily quote
-  stays Hind Siliguri. Don't set `Paint.fontVariationSettings` on those typefaces; it drops the fallback.
+  uses the same fonts. Don't set `Paint.fontVariationSettings` on those typefaces; it drops the fallback.
 - Signing: repo secrets `KEYSTORE_BASE64` + `KEYSTORE_PASSWORD` (alias `tally`). A brand-new key made for this app.
 
 ## Status
@@ -204,10 +204,12 @@ Written without a compiler: if CI fails, read the `build-error` release. Only `S
   paths set `failed`; the trigger `quote_failed_to_sent` (migration `quotes_always_become_sent`) turns that into `sent`,
   so a failed or 12h-late push still shows in the app.
 - `Quotes.kt` (data, `quotes.json` cache, style and seen prefs, notification intent), `QuoteCard.kt` (1080x1350 PNG,
-  Hind Siliguri for both languages, on the Home card and archive too), `QuoteUi.kt` (Home card, full screen, archive).
+  brand fonts, logo and colours only, never the custom accent; styles Ink/Paper/Orange), `QuoteUi.kt` (Home card, full screen, archive).
 - Quotes publish automatically (migration `automatic_daily_quote`): pg_cron job `publish-daily-quote` (01:00 UTC, 7 AM
   Dhaka) calls `publish_daily_quote()`, which moves one row from `quote_pool` into `daily_quotes`. Unused rows go first,
   then the least recently shown. There is no admin posting step; do not build one.
 - The owner approves any quote that does not contradict religious beliefs. Add quotes to `quote_pool` only with a
   checkable source. Never add an invented quote or author.
 - The notification tap opens `Route.Quote` through the `type` / `quoteId` intent extras (`launchMode=singleTop`).
+
+- Cleanup pending: `QuoteFont` (Ui.kt) and the Hind Siliguri downloads (scripts/fetch-fonts.sh) are now unused.

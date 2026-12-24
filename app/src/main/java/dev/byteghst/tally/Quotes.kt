@@ -21,7 +21,7 @@ class Quote(val id: String, val text: String, val author: String, val source: St
 object Quotes {
     var list by mutableStateOf<List<Quote>>(emptyList())
         private set
-    var style by mutableStateOf(0) // 0 Ink, 1 Paper, 2 Dawn
+    var style by mutableStateOf(0) // 0 Ink, 1 Paper, 2 Orange
         private set
     var seenId by mutableStateOf("")
         private set
