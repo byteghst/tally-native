@@ -83,13 +83,11 @@ fun HomeQuoteCard(q: Quote) {
                     }
                 }
                 Spacer(Modifier.height(Space.xxs))
-                Text(q.text, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = QuoteFont), color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(q.text, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = HeadingFont), color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
-
-private fun customAccent(): Int? = if (Store.palette == 2) Store.accent else null
 
 @Composable
 fun QuoteScreen(id: String?) {
@@ -140,10 +138,9 @@ fun QuoteScreen(id: String?) {
                 return@ScreenFrame
             }
             val style = Quotes.style
-            val accent = customAccent()
-            val card by produceState<Bitmap?>(null, q.id, q.text, style, accent) {
+            val card by produceState<Bitmap?>(null, q.id, q.text, style) {
                 value = null
-                value = withContext(Dispatchers.Default) { runCatching { QuoteCard.job(q, style, accent).render(ctx) }.getOrNull() }
+                value = withContext(Dispatchers.Default) { runCatching { QuoteCard.job(q, style).render(ctx) }.getOrNull() }
             }
             var busy by remember { mutableStateOf(false) }
             Column(
@@ -161,7 +158,7 @@ fun QuoteScreen(id: String?) {
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                ConnectedGroup(listOf("Ink", "Paper", "Dawn"), style, { Quotes.applyStyle(it) })
+                ConnectedGroup(listOf("Ink", "Paper", "Orange"), style, { Quotes.applyStyle(it) })
                 ExpressiveButton(
                     text = "Download",
                     enabled = card != null && !busy,
@@ -214,18 +211,17 @@ fun QuoteArchiveScreen() {
                 stickyHeader(key = month) { SectionLabel(month, Modifier.fillMaxWidth().background(cs.surface)) }
                 items(quotes, key = { it.id }) { q ->
                     Panel(color = cs.surfaceContainerLow) {
-                        Text(q.text, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = QuoteFont), color = cs.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(q.text, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = HeadingFont), color = cs.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(Space.xxs))
                         Text(q.author + " \u00B7 " + q.date.format(QUOTE_DATE), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         Row {
                             TextButton(onClick = { nav.push(Route.Quote(q.id)) }) { Text("Open") }
                             TextButton(onClick = {
                                 val style = Quotes.style
-                                val accent = customAccent()
                                 scope.launch {
                                     val ok = withContext(Dispatchers.Default) {
                                         runCatching {
-                                            ShareCards.saveToPictures(ctx, QuoteCard.job(q, style, accent).render(ctx), "Quote")
+                                            ShareCards.saveToPictures(ctx, QuoteCard.job(q, style).render(ctx), "Quote")
                                         }.getOrNull() != null
                                     }
                                     Store.toast.show(if (ok) "Saved to Pictures/Tally" else "Could not save the image")

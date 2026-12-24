@@ -508,7 +508,7 @@ object ShareCards {
 
     /** Logo + "Tally." wordmark on the left, an optional pill on the right. */
     private fun header(c: Canvas, pill: String?) {
-        drawLogo(c, PAD, 92f, 76f)
+        drawLogo(c, PAD, 92f, 76f, INK, ORANGE)
         val word = CardFonts.paint(54f, INK, 800, true)
         val wx = PAD + 76f * 760f / 612f + 22f
         c.drawText("Tally", wx, 152f, word)
@@ -533,16 +533,16 @@ object ShareCards {
     }
 
     /** The mark from ic_tally_logo.xml (760 x 612 viewport), scaled to [h] pixels tall. */
-    private fun drawLogo(c: Canvas, x: Float, y: Float, h: Float) {
+    fun drawLogo(c: Canvas, x: Float, y: Float, h: Float, barColor: Int, slashColor: Int) {
         val s = h / 612f
         c.save()
         c.translate(x, y)
         c.scale(s, s)
-        val white = fill(INK)
-        c.drawRect(129f, 0f, 221f, 612f, white)
-        c.drawRect(268f, 0f, 357f, 612f, white)
-        c.drawRect(404f, 0f, 492f, 612f, white)
-        c.drawRect(540f, 0f, 632f, 612f, white)
+        val bars = fill(barColor)
+        c.drawRect(129f, 0f, 221f, 612f, bars)
+        c.drawRect(268f, 0f, 357f, 612f, bars)
+        c.drawRect(404f, 0f, 492f, 612f, bars)
+        c.drawRect(540f, 0f, 632f, 612f, bars)
         val slash = Path().apply {
             moveTo(0f, 387f)
             lineTo(760f, 59f)
@@ -550,7 +550,7 @@ object ShareCards {
             lineTo(0f, 486f)
             close()
         }
-        c.drawPath(slash, fill(ORANGE))
+        c.drawPath(slash, fill(slashColor))
         c.restore()
     }
 
@@ -594,7 +594,7 @@ object ShareCards {
 }
 
 /** Figtree for text, Bricolage Grotesque for display numbers, Tiro Bangla for Bangla. */
-private object CardFonts {
+internal object CardFonts {
     private lateinit var app: Context
 
     fun load(ctx: Context) {
