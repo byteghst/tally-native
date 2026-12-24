@@ -15,7 +15,7 @@ Open the [latest release](../../releases/latest) and install the APK. Every buil
 - Exams: daily, weekly, monthly, with MCQ and written marks, negative marking, manual override, rank
 - Scoring templates, deadlines, calendar (weeks start on Saturday), insights with a score trend chart
 - Offline-first: every change is saved on the device first and synced in order when online
-- Light, dark, Material You and custom accent colors (pick a swatch, sliders or a hex code); fonts are Bricolage Grotesque (headings), Figtree (text) and Tiro Bangla (Bangla); the daily quote uses Hind Siliguri
+- Light, dark, Material You and custom accent colors (pick a swatch, sliders or a hex code); fonts are Bricolage Grotesque (headings), Figtree (text) and Tiro Bangla (Bangla)
 
 ## Build
 
