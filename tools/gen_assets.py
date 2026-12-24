@@ -67,8 +67,8 @@ def color_paths(indent='        '):
     out.append('%s<path android:fillColor="%s" android:pathData="%s" />' % (indent, ORANGE, SLASH_PATH))
     return '\n'.join(out)
 
-# 1. Launcher foreground (108dp, safe zone circle 66dp -> radius 33dp; slash tips just inside at 32.6dp)
-s_launch = 32.6 / R
+# 1. Launcher foreground (108dp; circle masks show radius 36dp, the slash tips stay just inside at 35.5dp)
+s_launch = 35.5 / R
 write('drawable/ic_launcher_foreground.xml', f'''<?xml version="1.0" encoding="utf-8"?>
 <vector {XMLNS}
     android:width="108dp"
