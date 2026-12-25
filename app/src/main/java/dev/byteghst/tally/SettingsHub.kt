@@ -138,6 +138,8 @@ fun SettingsHub() {
     var notifOn by remember { mutableStateOf(readNotif()) }
     var batteryOk by remember { mutableStateOf(readBattery()) }
     var exactOk by remember { mutableStateOf(readExact()) }
+    var overlayOk by remember { mutableStateOf(PrayerAlert.canOverlay(ctx)) }
+    var fullScreenOk by remember { mutableStateOf(PrayerAlert.canFullScreen(ctx)) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifOn = readNotif() }
 
     // Re-read the system state while this screen is open so it updates when the user comes back from system settings.
@@ -148,6 +150,8 @@ fun SettingsHub() {
             notifOn = readNotif()
             batteryOk = readBattery()
             exactOk = readExact()
+            overlayOk = PrayerAlert.canOverlay(ctx)
+            fullScreenOk = PrayerAlert.canFullScreen(ctx)
         }
     }
 
@@ -257,6 +261,25 @@ fun SettingsHub() {
 
                 TallyDivider()
                 GroupTitle("Prayer")
+                SwitchRow("Full-screen popup", "Shows each prayer time over the screen, locked or not", PrayerPrefs.popup) { PrayerPrefs.updatePopup(it) }
+                if (PrayerPrefs.popup) {
+                    if (!overlayOk) {
+                        StatusRow("Display over other apps is off", false, "Needed to show the popup while you are using the phone.", "Allow") {
+                            PrayerAlert.overlaySettings(ctx)
+                        }
+                    }
+                    if (!fullScreenOk) {
+                        StatusRow("Full-screen alerts are off", false, "Needed to show the popup on the lock screen.", "Allow") {
+                            PrayerAlert.fullScreenSettings(ctx)
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            PrayerAlert.scheduleTest(ctx)
+                            Store.toast.show("Popup in 10 seconds. Lock the phone to try it.")
+                        }
+                    ) { Text("Test popup") }
+                }
                 SwitchRow("When a prayer begins", "As each prayer time starts", PrayerPrefs.remindStart) { PrayerPrefs.updateStart(it) }
                 SwitchRow("${PrayerPlan.ENDING_WARNING_MIN} minutes before it ends", "Skipped if you have already ticked it", PrayerPrefs.remindEnding) { PrayerPrefs.updateEnding(it) }
                 SwitchRow("Prohibited times", "When no prayer may be offered", PrayerPrefs.remindProhibited) { PrayerPrefs.updateProhibited(it) }

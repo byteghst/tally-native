@@ -140,6 +140,14 @@ Written without a compiler: if CI fails, read the `build-error` release. Only `S
 - Removed as duplicates: the "Deadlines" button (reachable from Home and Calendar), "Open prayer times" (Home prayer card),
   and the App panel's version / download / check buttons (they live on About).
 
+### Full-screen prayer popup (`PrayerAlert.kt`)
+
+- `PrayerAlertActivity` (Bangla, sky gradient per prayer, live countdown, "prayed" tick) opens at each prayer start and at the
+  10-minute warning. `Notifier.reminder` handles `prayer` / `prayer-end` (alarm or push) and `popup-test` (Settings button).
+- Locked or screen off: notification full-screen intent (`USE_FULL_SCREEN_INTENT`). Phone in use: the receiver starts the
+  activity, which Android allows only with `SYSTEM_ALERT_WINDOW`; Settings > Reminders > Prayer asks for both.
+- `PrayerPrefs.popup` (default on) also keeps the start alarms planned when "When a prayer begins" is off.
+
 ## Rules
 
 - Never change the signing key or applicationId: it would break installing over the previous build.

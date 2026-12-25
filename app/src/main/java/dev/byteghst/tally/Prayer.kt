@@ -45,10 +45,13 @@ object PrayerPrefs {
         private set
     var remindProhibited by mutableStateOf(true)
         private set
+    /** The full-screen popup at each prayer time (PrayerAlert.kt). */
+    var popup by mutableStateOf(true)
+        private set
 
-    /** The three switches as one number, so a change is easy to watch for. */
+    /** The switches as one number, so a change is easy to watch for. */
     val flags: Int
-        get() = (if (remindStart) 1 else 0) or (if (remindEnding) 2 else 0) or (if (remindProhibited) 4 else 0)
+        get() = (if (remindStart) 1 else 0) or (if (remindEnding) 2 else 0) or (if (remindProhibited) 4 else 0) or (if (popup) 8 else 0)
 
     fun init(ctx: Context) {
         p = ctx.getSharedPreferences("tally_prayer", Context.MODE_PRIVATE)
@@ -56,6 +59,7 @@ object PrayerPrefs {
         remindStart = p.getBoolean("remind_start", true)
         remindEnding = p.getBoolean("remind_ending", true)
         remindProhibited = p.getBoolean("remind_prohibited", true)
+        popup = p.getBoolean("popup", true)
     }
 
     fun updateCity(name: String) {
@@ -71,6 +75,11 @@ object PrayerPrefs {
     fun updateEnding(on: Boolean) {
         remindEnding = on
         p.edit().putBoolean("remind_ending", on).apply()
+    }
+
+    fun updatePopup(on: Boolean) {
+        popup = on
+        p.edit().putBoolean("popup", on).apply()
     }
 
     fun updateProhibited(on: Boolean) {
