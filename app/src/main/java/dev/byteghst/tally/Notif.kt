@@ -113,7 +113,10 @@ object Notifier {
         null
     }
 
-    fun post(ctx: Context, channel: String, tag: String, title: String, body: String, quoteId: String? = null) {
+    fun post(
+        ctx: Context, channel: String, tag: String, title: String, body: String, quoteId: String? = null,
+        fullScreen: PendingIntent? = null
+    ) {
         val tap = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (channel == CH_QUOTES) tap.putExtra("type", "quote").putExtra("quoteId", quoteId.orEmpty())
         val open = PendingIntent.getActivity(
@@ -134,6 +137,7 @@ object Notifier {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(open)
+            .apply { if (fullScreen != null) setFullScreenIntent(fullScreen, true) }
             .build()
         try {
             ctx.getSystemService(NotificationManager::class.java).notify(tag, 1, n)
@@ -163,10 +167,25 @@ object Notifier {
      */
     fun reminder(ctx: Context, kind: String, ref: String, title: String, startsAt: Long, fireAt: Long, body: String? = null) {
         if (Api.session == null) return // signed out: never show someone else's data
+        if (kind == "popup-test") {
+            post(ctx, CH_PRAYER, "prayer:$ref", "Prayer popup test", "This is how the prayer reminder arrives", fullScreen = PrayerAlert.pendingIntent(ctx, ref))
+            PrayerAlert.launch(ctx, ref)
+            return
+        }
         if (kind == "prayer-end" && Store.isPrayed(ref)) return // already prayed: no "time is running out"
         if (!firstTime(ctx, "$kind:$ref:${fireAt / 60_000}")) return
         if (kind == "exam-eve" || kind == "brief") {
             post(ctx, CH_REMINDERS, "$kind:$ref", title, body.orEmpty())
+            return
+        }
+        if (kind == "prayer" || kind == "prayer-end") {
+            // A late push for a time that is already over, or a prayer already ticked, gets no popup.
+            val w = PrayerAlert.window(ref)
+            val popup = PrayerPrefs.popup && w != null && System.currentTimeMillis() < w.end && !Store.isPrayed(ref)
+            // With "a prayer begins" switched off the start alarm exists only for the popup.
+            val text = body ?: w?.let { "Time ends at ${PrayerCalc.formatClock(it.end)}" }.orEmpty()
+            post(ctx, CH_PRAYER, "$kind:$ref", title, text, fullScreen = if (popup) PrayerAlert.pendingIntent(ctx, ref) else null)
+            if (popup) PrayerAlert.launch(ctx, ref)
             return
         }
         if (body != null) {
@@ -360,7 +379,7 @@ object Reminders {
                 add("deadline", d.id, d.title, anchor, NotifPrefs.deadline)
             }
             // Prayer times are calculated on the phone, so the next 7 days are planned ahead and topped up on every change or app start.
-            for (pp in PrayerPlan.plan(now, PrayerPrefs.city, PrayerPrefs.remindStart, PrayerPrefs.remindEnding, PrayerPrefs.remindProhibited, prayerDays)) {
+            for (pp in PrayerPlan.plan(now, PrayerPrefs.city, PrayerPrefs.remindStart || PrayerPrefs.popup, PrayerPrefs.remindEnding, PrayerPrefs.remindProhibited, prayerDays)) {
                 items.add(Item("prayer:${pp.kind}:${pp.ref}".hashCode(), pp.fireMs, pp.kind, pp.ref, pp.title, pp.startMs, pp.body))
             }
         }
