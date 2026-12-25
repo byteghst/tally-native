@@ -140,7 +140,10 @@ object Notifier {
             .apply { if (fullScreen != null) setFullScreenIntent(fullScreen, true) }
             .build()
         try {
-            ctx.getSystemService(NotificationManager::class.java).notify(tag, 1, n)
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            // A full-screen intent only fires for a new notification, not for an update of one still in the shade.
+            if (fullScreen != null) nm.cancel(tag, 1)
+            nm.notify(tag, 1, n)
         } catch (e: SecurityException) {
             // Notification permission denied: nothing to show.
         }
@@ -168,7 +171,9 @@ object Notifier {
     fun reminder(ctx: Context, kind: String, ref: String, title: String, startsAt: Long, fireAt: Long, body: String? = null) {
         if (Api.session == null) return // signed out: never show someone else's data
         if (kind == "popup-test") {
-            post(ctx, CH_PRAYER, "prayer:$ref", "Prayer popup test", "This is how the prayer reminder arrives", fullScreen = PrayerAlert.pendingIntent(ctx, ref))
+            PrayerAlert.arrived(ctx, fireAt)
+            val full = if (PrayerAlert.inUse(ctx)) null else PrayerAlert.pendingIntent(ctx, ref)
+            post(ctx, CH_PRAYER, "prayer:$ref", "Prayer popup test", "This is how the prayer reminder arrives", fullScreen = full)
             PrayerAlert.launch(ctx, ref)
             return
         }
@@ -184,7 +189,10 @@ object Notifier {
             val popup = PrayerPrefs.popup && w != null && System.currentTimeMillis() < w.end && !Store.isPrayed(ref)
             // With "a prayer begins" switched off the start alarm exists only for the popup.
             val text = body ?: w?.let { "Time ends at ${PrayerCalc.formatClock(it.end)}" }.orEmpty()
-            post(ctx, CH_PRAYER, "$kind:$ref", title, text, fullScreen = if (popup) PrayerAlert.pendingIntent(ctx, ref) else null)
+            if (popup) PrayerAlert.arrived(ctx, fireAt)
+            // With the phone in use the overlay window is the popup; a full-screen intent would only repeat it.
+            val overlay = PrayerAlert.inUse(ctx) && PrayerAlert.canOverlay(ctx)
+            post(ctx, CH_PRAYER, "$kind:$ref", title, text, fullScreen = if (popup && !overlay) PrayerAlert.pendingIntent(ctx, ref) else null)
             if (popup) PrayerAlert.launch(ctx, ref)
             return
         }
@@ -322,7 +330,25 @@ object Reminders {
     private fun pending(ctx: Context, code: Int, extras: Intent?): PendingIntent {
         val i = (extras ?: Intent()).setClass(ctx, ReminderReceiver::class.java)
             .setAction(ACTION).setData(Uri.parse("tally://remind/$code"))
+            // The foreground broadcast queue: the background one can hold an alarm back for many seconds.
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         return PendingIntent.getBroadcast(ctx, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    /** How far back a sync still plans prayer alarms: re-planning must not drop one that is due but not yet delivered. */
+    private const val GRACE_MS = 5 * 60_000L
+
+    /**
+     * An alarm-clock alarm is the one kind Android never holds back for Doze or battery saving, so prayer popups use
+     * it. The price is the alarm icon in the status bar.
+     */
+    fun alarmClock(ctx: Context, am: AlarmManager, atMs: Long, pi: PendingIntent) {
+        val show = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        try {
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(atMs, show), pi)
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
+        }
     }
 
     fun sync(ctx: Context, exams: List<Exam>, deadlines: List<Deadline>, prayerDays: Map<String, Set<String>>) {
@@ -379,7 +405,7 @@ object Reminders {
                 add("deadline", d.id, d.title, anchor, NotifPrefs.deadline)
             }
             // Prayer times are calculated on the phone, so the next 7 days are planned ahead and topped up on every change or app start.
-            for (pp in PrayerPlan.plan(now, PrayerPrefs.city, PrayerPrefs.remindStart || PrayerPrefs.popup, PrayerPrefs.remindEnding, PrayerPrefs.remindProhibited, prayerDays)) {
+            for (pp in PrayerPlan.plan(now - GRACE_MS, PrayerPrefs.city, PrayerPrefs.remindStart || PrayerPrefs.popup, PrayerPrefs.remindEnding, PrayerPrefs.remindProhibited, prayerDays)) {
                 items.add(Item("prayer:${pp.kind}:${pp.ref}".hashCode(), pp.fireMs, pp.kind, pp.ref, pp.title, pp.startMs, pp.body))
             }
         }
@@ -389,6 +415,11 @@ object Reminders {
             val x = Intent().putExtra("kind", item.kind).putExtra("ref", item.id).putExtra("title", item.title)
                 .putExtra("startsAt", item.startMs).putExtra("fireAt", item.fireMs).putExtra("body", item.body)
             val pi = pending(ctx, item.code, x)
+            if (PrayerPrefs.popup && (item.kind == "prayer" || item.kind == "prayer-end")) {
+                alarmClock(ctx, am, item.fireMs, pi)
+                codes.add(item.code.toString())
+                continue
+            }
             try {
                 if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
                     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.fireMs, pi)
