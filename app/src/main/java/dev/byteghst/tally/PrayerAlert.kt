@@ -347,6 +347,16 @@ private fun PrayerAlertScreen(ref: String, onClose: () -> Unit) {
         }
     }
     val done = Store.prayerDays[date]?.contains(w.prayer.id) == true
+    // 0 asking, 1 and 2 the two confirmations, 3 saved.
+    var step by remember(ref) { mutableStateOf(0) }
+    var lastTap by remember(ref) { mutableStateOf(0L) }
+    // Once saved, the thank-you stays for a moment and the popup closes by itself.
+    LaunchedEffect(step) {
+        if (step == 3) {
+            delay(1200)
+            onClose()
+        }
+    }
     val started = now >= w.start
     val over = now >= w.end
     val left = if (started) w.end - now else w.start - now
@@ -414,33 +424,62 @@ private fun PrayerAlertScreen(ref: String, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(20.dp))
             Text(
-                if (done) "আলহামদুলিল্লাহ, $name পড়া হয়েছে" else "আপনি কি $name-এর নামাজ পড়েছেন?",
+                when {
+                    done || step == 3 -> "আলহামদুলিল্লাহ, $name পড়া হয়েছে"
+                    step == 1 -> "আপনি কি সত্যিই $name পড়েছেন?"
+                    step == 2 -> "শেষবার নিশ্চিত করুন"
+                    else -> "আপনি কি $name-এর নামাজ পড়েছেন?"
+                },
                 style = MaterialTheme.typography.titleLarge, color = Color.White, textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = {
-                    Store.togglePrayer(date, w.prayer)
-                    if (!done) {
-                        val nm = ctx.getSystemService(NotificationManager::class.java)
-                        nm.cancel("prayer:$ref", 1)
-                        nm.cancel("prayer-end:$ref", 1)
+                    // A quick double tap must not run through both confirmations.
+                    val tapped = System.currentTimeMillis()
+                    if (tapped - lastTap >= 600) {
+                        lastTap = tapped
+                        step++
+                        if (step == 3) {
+                            Store.togglePrayer(date, w.prayer)
+                            val nm = ctx.getSystemService(NotificationManager::class.java)
+                            nm.cancel("prayer:$ref", 1)
+                            nm.cancel("prayer-end:$ref", 1)
+                        }
                     }
                 },
-                enabled = started,
+                enabled = started && !done && step < 3,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (done) Color(0xFF2E7D4F) else Color.White,
-                    contentColor = if (done) Color.White else Color(0xFF111111),
-                    disabledContainerColor = Color.White.copy(alpha = 0.25f),
-                    disabledContentColor = Color.White.copy(alpha = 0.6f)
+                    containerColor = if (step == 0) Color.White else gold,
+                    contentColor = Color(0xFF111111),
+                    disabledContainerColor = if (done || step == 3) Color(0xFF2E7D4F) else Color.White.copy(alpha = 0.25f),
+                    disabledContentColor = if (done || step == 3) Color.White else Color.White.copy(alpha = 0.6f)
                 )
             ) {
-                Text(if (done) "✓ পড়েছি (ভুল হলে আবার চাপুন)" else "হ্যাঁ, পড়েছি", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when {
+                        done || step == 3 -> "✓ পড়েছি"
+                        step == 1 -> "হ্যাঁ, নিশ্চিত (১/২)"
+                        step == 2 -> "হ্যাঁ, পড়েছি (২/২)"
+                        else -> "হ্যাঁ, পড়েছি"
+                    },
+                    style = MaterialTheme.typography.titleMedium
+                )
             }
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text(if (done) "বন্ধ করুন" else "এখনো পড়িনি", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            TextButton(
+                onClick = { if (step == 1 || step == 2) step = 0 else onClose() },
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Text(
+                    when {
+                        step == 1 || step == 2 -> "না, ফিরে যান"
+                        done || step == 3 -> "বন্ধ করুন"
+                        else -> "এখনো পড়িনি"
+                    },
+                    style = MaterialTheme.typography.titleMedium, color = Color.White
+                )
             }
         }
     }
