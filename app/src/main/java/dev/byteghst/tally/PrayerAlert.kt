@@ -3,14 +3,23 @@
 package dev.byteghst.tally
 
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
+import android.view.ContextThemeWrapper
+import android.view.Display
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,9 +38,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -40,8 +58,9 @@ import java.util.Locale
 
 // ---------------------------------------------------------------------------
 // The full-screen prayer popup. It reaches the screen in two ways:
-//  - locked or screen off: the notification's full-screen intent opens it over the lock screen;
-//  - phone in use: Android only allows that with "Display over other apps", so the receiver starts it directly.
+//  - locked or screen off: the notification's full-screen intent opens PrayerAlertActivity over the lock screen;
+//  - phone in use: an overlay window ("Display over other apps"). A window is used, not an activity start, because
+//    many phones silently block activities started from the background.
 // Without that permission an unlocked phone shows the ordinary heads-up notification.
 // ---------------------------------------------------------------------------
 
@@ -76,9 +95,69 @@ object PrayerAlert {
     fun pendingIntent(ctx: Context, ref: String): PendingIntent =
         PendingIntent.getActivity(ctx, ref.hashCode(), intent(ctx, ref), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** Opens the popup right away when the system lets a background app do so. */
+    /** True when the phone is in use, so the popup has to be a window over the other app. */
+    fun inUse(ctx: Context): Boolean =
+        ctx.getSystemService(PowerManager::class.java).isInteractive &&
+            !ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /** Shows the popup right away. */
     fun launch(ctx: Context, ref: String) {
-        if (canOverlay(ctx)) runCatching { ctx.startActivity(intent(ctx, ref)) }
+        if (!canOverlay(ctx)) return
+        if (inUse(ctx) && PrayerOverlay.show(ctx.applicationContext, ref)) return
+        runCatching { ctx.startActivity(intent(ctx, ref)) }
+    }
+
+    private fun log(ctx: Context) = ctx.getSharedPreferences("tally_popup_log", Context.MODE_PRIVATE)
+
+    /** A popup alarm was delivered; [dueAt] is when it should have been. */
+    fun arrived(ctx: Context, dueAt: Long) {
+        log(ctx).edit().putLong("due", dueAt).putLong("arrived", System.currentTimeMillis()).putBoolean("shown", false).apply()
+    }
+
+    /** The popup really reached the screen. */
+    fun shown(ctx: Context) {
+        log(ctx).edit().putBoolean("shown", true).apply()
+    }
+
+    /** What happened to the last popup, for Settings: it tells a late alarm apart from a blocked window. */
+    fun lastReport(ctx: Context): String? {
+        val l = log(ctx)
+        val due = l.getLong("due", 0L)
+        if (due == 0L) return null
+        val late = ((l.getLong("arrived", due) - due) / 1000).coerceAtLeast(0)
+        val result = if (l.getBoolean("shown", false)) "opened" else "did not open"
+        return "Last popup: due ${PrayerCalc.formatClock(due)}, arrived ${late}s later, $result."
+    }
+
+    /** Phones from these makers block popups and background alarms until two extra switches are allowed. */
+    fun needsMakerSettings(): Boolean =
+        Build.MANUFACTURER.lowercase(Locale.ROOT) in setOf("xiaomi", "redmi", "poco", "oppo", "realme", "oneplus", "vivo", "iqoo", "huawei", "honor", "infinix", "tecno", "itel")
+
+    fun makerSettings(ctx: Context) {
+        // Xiaomi has its own page with "Show on Lock screen" and "pop-up windows while running in the background".
+        val miui = Intent("miui.intent.action.APP_PERM_EDITOR")
+            .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+            .putExtra("extra_pkgname", ctx.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { ctx.startActivity(miui) }.isFailure) open(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+    }
+
+    /** False when notifications, or the prayer channel alone, are switched off or silenced. */
+    fun channelOk(ctx: Context): Boolean {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        val channel = nm.getNotificationChannel(Notifier.CH_PRAYER)
+        return nm.areNotificationsEnabled() && (channel == null || channel.importance >= NotificationManager.IMPORTANCE_HIGH)
+    }
+
+    fun channelSettings(ctx: Context) {
+        runCatching {
+            ctx.startActivity(
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, Notifier.CH_PRAYER)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 
     /** The prayer window a "yyyy-mm-dd:prayer" reference points at, in the chosen district. */
@@ -105,14 +184,12 @@ object PrayerAlert {
         val at = System.currentTimeMillis() + 10_000L
         val i = Intent(ctx, ReminderReceiver::class.java)
             .setData(Uri.parse("tally://remind/popup-test"))
-            .putExtra("kind", "popup-test").putExtra("ref", currentRef())
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+            .putExtra("kind", "popup-test").putExtra("ref", currentRef()).putExtra("fireAt", at)
         val pi = PendingIntent.getBroadcast(ctx, 7001, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val am = ctx.getSystemService(AlarmManager::class.java)
-        try {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        } catch (e: SecurityException) {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        }
+        // The same kind of alarm as a real prayer, so the test measures the real delay.
+        Reminders.alarmClock(ctx, am, at, pi)
     }
 }
 
@@ -129,6 +206,7 @@ class PrayerAlertActivity : ComponentActivity() {
             finish()
             return
         }
+        PrayerAlert.shown(this)
         setContent {
             TallyTheme {
                 // Closes by itself so a popup nobody saw does not keep the screen on; the notification stays.
@@ -144,6 +222,68 @@ class PrayerAlertActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(PrayerAlert.EXTRA_REF)?.let { if (PrayerAlert.window(it) != null) ref = it }
+    }
+}
+
+/** The popup as a window over whatever app is open. */
+private object PrayerOverlay {
+    private var view: ComposeView? = null
+    private var owner: OverlayOwner? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val autoClose = Runnable { close() }
+
+    /** Compose needs a lifecycle and a saved-state owner, which a bare window does not have. */
+    private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner {
+        private val registry = LifecycleRegistry(this)
+        private val saved = SavedStateRegistryController.create(this)
+        override val lifecycle: Lifecycle get() = registry
+        override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+
+        init {
+            saved.performRestore(null)
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        fun destroy() {
+            registry.currentState = Lifecycle.State.DESTROYED
+        }
+    }
+
+    fun show(app: Context, ref: String): Boolean {
+        if (PrayerAlert.window(ref) == null) return false
+        close()
+        return runCatching {
+            val display = app.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+            val windowCtx = app.createDisplayContext(display)
+                .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            val ctx = ContextThemeWrapper(windowCtx, R.style.Theme_Tally)
+            val newOwner = OverlayOwner()
+            val v = ComposeView(ctx)
+            v.setViewTreeLifecycleOwner(newOwner)
+            v.setViewTreeSavedStateRegistryOwner(newOwner)
+            v.setContent { TallyTheme { PrayerAlertScreen(ref, onClose = { close() }) } }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.OPAQUE
+            )
+            params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            ctx.getSystemService(WindowManager::class.java).addView(v, params)
+            view = v
+            owner = newOwner
+            main.postDelayed(autoClose, PrayerAlert.autoCloseMs)
+            PrayerAlert.shown(app)
+        }.isSuccess
+    }
+
+    fun close() {
+        main.removeCallbacks(autoClose)
+        val v = view ?: return
+        view = null
+        runCatching { v.context.getSystemService(WindowManager::class.java).removeView(v) }
+        owner?.destroy()
+        owner = null
     }
 }
 

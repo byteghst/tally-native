@@ -417,6 +417,7 @@ fun PrayerScreen() {
             verticalArrangement = Arrangement.spacedBy(Space.s)
         ) {
             SyncBanner()
+            PopupPermissionPanel()
             if (danger != null) {
                 Panel(Modifier.entrance(0), color = cs.errorContainer) {
                     Text("PROHIBITED TIME NOW", style = MaterialTheme.typography.labelMedium, color = cs.onErrorContainer.copy(alpha = 0.8f))
@@ -539,6 +540,32 @@ fun PrayerScreen() {
             },
             confirmButton = { TextButton(onClick = { pickCity = false }) { Text("Close") } }
         )
+    }
+}
+
+/** Shown while the popup is on but the phone does not yet let it appear everywhere. */
+@Composable
+private fun PopupPermissionPanel() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    var overlay by remember { mutableStateOf(PrayerAlert.canOverlay(ctx)) }
+    var full by remember { mutableStateOf(PrayerAlert.canFullScreen(ctx)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1200)
+            overlay = PrayerAlert.canOverlay(ctx)
+            full = PrayerAlert.canFullScreen(ctx)
+        }
+    }
+    if (!PrayerPrefs.popup || (overlay && full)) return
+    Panel(color = cs.errorContainer) {
+        Text("The prayer popup cannot show yet", style = MaterialTheme.typography.titleMedium, color = cs.onErrorContainer)
+        Text(
+            if (!overlay) "Allow Tally to display over other apps." else "Allow full-screen alerts for the lock screen.",
+            style = MaterialTheme.typography.bodyMedium, color = cs.onErrorContainer
+        )
+        Spacer(Modifier.height(12.dp))
+        ExpressiveButton("Allow", { if (!overlay) PrayerAlert.overlaySettings(ctx) else PrayerAlert.fullScreenSettings(ctx) })
     }
 }
 
