@@ -146,6 +146,10 @@ Written without a compiler: if CI fails, read the `build-error` release. Only `S
   10-minute warning. `Notifier.reminder` handles `prayer` / `prayer-end` (alarm or push) and `popup-test` (Settings button).
 - Locked or screen off: notification full-screen intent (`USE_FULL_SCREEN_INTENT`). Phone in use: the receiver starts the
   activity, which Android allows only with `SYSTEM_ALERT_WINDOW`; Settings > Reminders > Prayer asks for both.
+- Phone in use: a `TYPE_APPLICATION_OVERLAY` Compose window, because many phones block background activity starts.
+- Popup alarms use `setAlarmClock` (never deferred by Doze) and `FLAG_RECEIVER_FOREGROUND`; `Reminders.sync` re-plans
+  prayers from 5 minutes back so a due alarm is not cancelled before delivery (`Notifier.firstTime` dedupes).
+- Settings shows the last popup's delay and whether it opened (`PrayerAlert.lastReport`): ask the owner for that line first.
 - `PrayerPrefs.popup` (default on) also keeps the start alarms planned when "When a prayer begins" is off.
 
 ## Rules
