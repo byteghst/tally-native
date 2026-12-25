@@ -140,6 +140,8 @@ fun SettingsHub() {
     var exactOk by remember { mutableStateOf(readExact()) }
     var overlayOk by remember { mutableStateOf(PrayerAlert.canOverlay(ctx)) }
     var fullScreenOk by remember { mutableStateOf(PrayerAlert.canFullScreen(ctx)) }
+    var channelOk by remember { mutableStateOf(PrayerAlert.channelOk(ctx)) }
+    var popupReport by remember { mutableStateOf(PrayerAlert.lastReport(ctx)) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifOn = readNotif() }
 
     // Re-read the system state while this screen is open so it updates when the user comes back from system settings.
@@ -152,6 +154,8 @@ fun SettingsHub() {
             exactOk = readExact()
             overlayOk = PrayerAlert.canOverlay(ctx)
             fullScreenOk = PrayerAlert.canFullScreen(ctx)
+            channelOk = PrayerAlert.channelOk(ctx)
+            popupReport = PrayerAlert.lastReport(ctx)
         }
     }
 
@@ -273,6 +277,17 @@ fun SettingsHub() {
                             PrayerAlert.fullScreenSettings(ctx)
                         }
                     }
+                    if (!channelOk) {
+                        StatusRow("Prayer notifications are silenced", false, "Set Prayer times to alert, with sound and pop-up.", "Fix") {
+                            PrayerAlert.channelSettings(ctx)
+                        }
+                    }
+                    if (PrayerAlert.needsMakerSettings()) {
+                        NavRow("Phone's own popup settings", "Allow Autostart, Show on lock screen and Pop-up in background") {
+                            PrayerAlert.makerSettings(ctx)
+                        }
+                    }
+                    popupReport?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
                     TextButton(
                         onClick = {
                             PrayerAlert.scheduleTest(ctx)
