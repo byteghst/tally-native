@@ -44,6 +44,7 @@ sealed interface Route {
     data object PrayerTimes : Route
     data object About : Route
     data class Quote(val id: String?) : Route
+    data class SettingsPage(val section: SettingsSection) : Route
     data object QuoteArchive : Route
     /** [date] (yyyy-mm-dd) pre-fills the due date of a new deadline, e.g. from the calendar. */
     data class DeadlineEdit(val id: String?, val date: String? = null) : Route
@@ -200,6 +201,7 @@ private fun Main() {
                         Route.PrayerTimes -> PrayerScreen()
                         is Route.DeadlineEdit -> DeadlineEditScreen(r.id, r.date)
                         Route.About -> AboutScreen()
+                        is Route.SettingsPage -> SettingsSectionScreen(r.section)
                         is Route.Quote -> QuoteScreen(r.id)
                         Route.QuoteArchive -> QuoteArchiveScreen()
                     }

@@ -152,6 +152,17 @@ Written without a compiler: if CI fails, read the `build-error` release. Only `S
 - Settings shows the last popup's delay and whether it opened (`PrayerAlert.lastReport`): ask the owner for that line first.
 - `PrayerPrefs.popup` (default on) also keeps the start alarms planned when "When a prayer begins" is off.
 
+### Popup alarm sound and Settings pages
+
+- `PopupSound.kt`: the alarm that rings with `PrayerAlertActivity` / the overlay (start and 10-minute popups, and the
+  test). Alarm stream, so it sounds on silent. Built-in tones (Noor, Dawn, Droplets) are synthesised to
+  `filesDir/tones`; user files are copied to `filesDir/sounds`; prefs `tally_sound`. Device-local, not synced.
+- Popups that ring post on the silent channel `tally_prayer_popup`; if the popup has not appeared after 4 s the tone
+  plays once from the receiver. "No alarm" keeps the old `tally_prayer` channel sound.
+- Settings is now a menu (`SettingsHub`) with one page per group (`Route.SettingsPage`, `SettingsSection`). This
+  replaces the single long page described under "Settings page declutter".
+- Written without a compiler: if CI fails, read the `build-error` release.
+
 ## Rules
 
 - Never change the signing key or applicationId: it would break installing over the previous build.
