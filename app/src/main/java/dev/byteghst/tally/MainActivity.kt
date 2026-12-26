@@ -98,7 +98,10 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) Quotes.handleIntent(intent)
+        if (savedInstanceState == null) {
+            Quotes.handleIntent(intent)
+            Updater.handleIntent(intent)
+        }
         setContent {
             val dark = isDark()
             DisposableEffect(dark) {
@@ -116,6 +119,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         Quotes.handleIntent(intent)
+        Updater.handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Updater.resumed()
     }
 }
 

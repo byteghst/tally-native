@@ -236,3 +236,12 @@ Written without a compiler: if CI fails, read the `build-error` release. Only `S
 - The notification tap opens `Route.Quote` through the `type` / `quoteId` intent extras (`launchMode=singleTop`).
 
 - Cleanup pending: `QuoteFont` (Ui.kt) and the Hind Siliguri downloads (scripts/fetch-fonts.sh) are now unused.
+
+## Own alarm sounds and in-app updates
+
+- The app ships no alarm sounds (owner's request). `PopupSound.kt` offers only the user's files and "No alarm"
+  (the default). Do not add built-in tones back.
+- `Updater.kt`: downloads the release APK to `cache/updates`, checks package and versionCode, installs through
+  `PackageInstaller` (needs "Install unknown apps" once). `UpdateJob` checks every 6 hours and notifies once per build
+  on channel `tally_updates`. No browser is involved; keep it that way.
+- Written without a compiler: if CI fails, read the `build-error` release.
