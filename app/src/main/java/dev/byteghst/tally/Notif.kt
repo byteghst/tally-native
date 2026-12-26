@@ -11,6 +11,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -49,6 +51,8 @@ object Notifier {
     const val CH_REMINDERS = "tally_reminders"
     const val CH_QUOTES = "tally_quotes"
     const val CH_PRAYER = "tally_prayer"
+    /** For popups that ring by themselves (PopupSound.kt): vibrates but has no sound of its own. */
+    const val CH_PRAYER_POPUP = "tally_prayer_popup"
     const val CH_PROHIBITED = "tally_prohibited"
 
     fun ensureChannels(ctx: Context) {
@@ -81,7 +85,15 @@ object Notifier {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(true)
         }
-        nm.createNotificationChannels(listOf(reminders, quotes, prayer, prohibited))
+        val prayerPopup = NotificationChannel(CH_PRAYER_POPUP, "Prayer popup with alarm", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Used when the popup plays its own alarm sound"
+            setSound(null, null)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 250, 150, 250)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(true)
+        }
+        nm.createNotificationChannels(listOf(reminders, quotes, prayer, prohibited, prayerPopup))
     }
 
     /** True the first time a key is seen (remembered for two days): the alarm and the push show only one notification. */
@@ -149,6 +161,20 @@ object Notifier {
         }
     }
 
+    /**
+     * The channel for a popup's notification. The silent one is used only when the popup can open and ring; if it
+     * still has not appeared a few seconds later, the alarm is played once from here so the time is not missed.
+     */
+    private fun popupChannel(ctx: Context): String {
+        val opens = if (PrayerAlert.inUse(ctx)) PrayerAlert.canOverlay(ctx) else PrayerAlert.canFullScreen(ctx)
+        if (!opens || PopupSound.selected == PopupSound.NONE) return CH_PRAYER
+        val app = ctx.applicationContext
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!PrayerAlert.wasShown(app)) PopupSound.play(PopupSound.selected)
+        }, 4_000L)
+        return CH_PRAYER_POPUP
+    }
+
     private fun leadText(mins: Int): String = when {
         mins < 60 -> "$mins min"
         mins < 1440 -> {
@@ -173,7 +199,7 @@ object Notifier {
         if (kind == "popup-test") {
             PrayerAlert.arrived(ctx, fireAt)
             val full = if (PrayerAlert.inUse(ctx)) null else PrayerAlert.pendingIntent(ctx, ref)
-            post(ctx, CH_PRAYER, "prayer:$ref", "Prayer popup test", "This is how the prayer reminder arrives", fullScreen = full)
+            post(ctx, popupChannel(ctx), "prayer:$ref", "Prayer popup test", "This is how the prayer reminder arrives", fullScreen = full)
             PrayerAlert.launch(ctx, ref)
             return
         }
@@ -192,7 +218,7 @@ object Notifier {
             if (popup) PrayerAlert.arrived(ctx, fireAt)
             // With the phone in use the overlay window is the popup; a full-screen intent would only repeat it.
             val overlay = PrayerAlert.inUse(ctx) && PrayerAlert.canOverlay(ctx)
-            post(ctx, CH_PRAYER, "$kind:$ref", title, text, fullScreen = if (popup && !overlay) PrayerAlert.pendingIntent(ctx, ref) else null)
+            post(ctx, if (popup) popupChannel(ctx) else CH_PRAYER, "$kind:$ref", title, text, fullScreen = if (popup && !overlay) PrayerAlert.pendingIntent(ctx, ref) else null)
             if (popup) PrayerAlert.launch(ctx, ref)
             return
         }
