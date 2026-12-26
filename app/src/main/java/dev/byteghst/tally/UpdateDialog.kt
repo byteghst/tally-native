@@ -21,16 +21,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,27 +47,52 @@ import androidx.compose.ui.window.DialogProperties
 /**
  * "Update available" popup. Shown over the app when a newer build exists on GitHub Releases, unless the person already
  * chose "Maybe later" for that build (remembered per build, so the next build asks again). A manual "Check for updates"
- * in Settings clears that choice. "Update now" opens the APK link and hides the popup until the next launch.
+ * in Settings clears that choice. "Update now" downloads and installs inside the app (Updater.kt).
  */
 @Composable
 fun UpdateDialog() {
     val u = Store.update
-    val uri = LocalUriHandler.current
-    var openedBuild by rememberSaveable { mutableStateOf(0) }
-    if (u != null && u.build > Store.updateDismissed && u.build != openedBuild) {
-        UpdateCard(
-            u,
-            onLater = { Store.dismissUpdate(u.build) },
-            onUpdate = {
-                openedBuild = u.build
-                uri.openUri(u.url)
-            }
+    if (u != null && u.build > Store.updateDismissed) {
+        UpdateCard(u, onLater = { Store.dismissUpdate(u.build) })
+    }
+}
+
+/** The download and install button with its progress bar, shared by the popup and Settings > About. */
+@Composable
+fun UpdateActions(u: UpdateInfo) {
+    val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
+    val phase = if (Updater.build == u.build) Updater.phase else Updater.Phase.Idle
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (phase == Updater.Phase.Downloading) {
+            val done = Updater.progress
+            LinearProgressIndicator(progress = { done }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(Space.xs))
+        }
+        val message = when {
+            phase == Updater.Phase.Failed -> Updater.error
+            phase == Updater.Phase.Ready && Updater.needsPermission -> "Allow Tally to install apps, then come back here."
+            else -> null
+        }
+        if (message != null) {
+            Text(message, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(Space.xs))
+        }
+        ExpressiveButton(
+            when (phase) {
+                Updater.Phase.Idle -> "Update now"
+                Updater.Phase.Downloading -> "Downloading ${(Updater.progress * 100).toInt()}%"
+                Updater.Phase.Ready -> "Install"
+                Updater.Phase.Installing -> "Install again"
+                Updater.Phase.Failed -> "Try again"
+            },
+            { Updater.start(ctx, u) }, Modifier.fillMaxWidth(), enabled = phase != Updater.Phase.Downloading
         )
     }
 }
 
 @Composable
-private fun UpdateCard(u: UpdateInfo, onLater: () -> Unit, onUpdate: () -> Unit) {
+private fun UpdateCard(u: UpdateInfo, onLater: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val motion = rememberAnimationsEnabled()
     val intro = remember { Animatable(if (motion) 0f else 1f) }
@@ -147,9 +170,10 @@ private fun UpdateCard(u: UpdateInfo, onLater: () -> Unit, onUpdate: () -> Unit)
                         )
                     }
                     Spacer(Modifier.height(Space.m))
-                    ExpressiveButton("Update now", onUpdate, Modifier.fillMaxWidth())
+                    UpdateActions(u)
                     Spacer(Modifier.height(Space.xs))
-                    ExpressiveButton("Maybe later", onLater, Modifier.fillMaxWidth(), kind = BtnKind.Tonal)
+                    val busy = Updater.phase == Updater.Phase.Downloading
+                    ExpressiveButton(if (busy) "Hide" else "Maybe later", onLater, Modifier.fillMaxWidth(), kind = BtnKind.Tonal)
                     Spacer(Modifier.height(Space.s))
                     Text(
                         "Installs over the current app. Your data stays.",

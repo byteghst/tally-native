@@ -54,6 +54,7 @@ object Notifier {
     /** For popups that ring by themselves (PopupSound.kt): vibrates but has no sound of its own. */
     const val CH_PRAYER_POPUP = "tally_prayer_popup"
     const val CH_PROHIBITED = "tally_prohibited"
+    const val CH_UPDATES = "tally_updates"
 
     fun ensureChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -93,7 +94,11 @@ object Notifier {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(true)
         }
-        nm.createNotificationChannels(listOf(reminders, quotes, prayer, prohibited, prayerPopup))
+        val updates = NotificationChannel(CH_UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "When a new version of Tally is ready"
+            setShowBadge(true)
+        }
+        nm.createNotificationChannels(listOf(reminders, quotes, prayer, prohibited, prayerPopup, updates))
     }
 
     /** True the first time a key is seen (remembered for two days): the alarm and the push show only one notification. */
@@ -131,6 +136,7 @@ object Notifier {
     ) {
         val tap = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (channel == CH_QUOTES) tap.putExtra("type", "quote").putExtra("quoteId", quoteId.orEmpty())
+        if (channel == CH_UPDATES) tap.putExtra("type", "update")
         val open = PendingIntent.getActivity(
             ctx, tag.hashCode(),
             tap,
@@ -470,8 +476,11 @@ class ReminderReceiver : BroadcastReceiver() {
 }
 
 class BootReceiver : BroadcastReceiver() {
-    // Intentionally empty: receiving the broadcast starts the process, and TallyApp rebuilds the alarms.
-    override fun onReceive(ctx: Context, i: Intent) {}
+    // Receiving the broadcast starts the process, and TallyApp rebuilds the alarms.
+    override fun onReceive(ctx: Context, i: Intent) {
+        // The app is closed by its own update, so say that it finished.
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updater.installed(ctx)
+    }
 }
 
 class TallyMessagingService : FirebaseMessagingService() {

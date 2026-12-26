@@ -9,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -18,7 +17,6 @@ import androidx.compose.ui.unit.dp
 fun AboutScreen() {
     val nav = LocalNav.current
     val cs = MaterialTheme.colorScheme
-    val uri = LocalUriHandler.current
     val u = Store.update
     ScreenFrame(title = "About", onBack = { nav.pop() }) {
         Column(
@@ -45,7 +43,7 @@ fun AboutScreen() {
                 TallyDivider()
                 AboutLine("Updates", if (u != null) "Build ${u.build} is available" else "Up to date")
             }
-            if (u != null) ExpressiveButton("Download build ${u.build}", { uri.openUri(u.url) }, Modifier.fillMaxWidth())
+            if (u != null) UpdateActions(u)
             ExpressiveButton(
                 if (Store.checkingUpdate) "Checking" else "Check for updates",
                 { Store.checkUpdate() }, Modifier.fillMaxWidth(), kind = BtnKind.Tonal, enabled = !Store.checkingUpdate

@@ -28,6 +28,8 @@ class TallyApp : Application() {
         Quotes.init(this)
         PopupSound.init(this)
         Store.init(this)
+        Updater.init(this)
+        UpdateJob.schedule(this)
 
         // Whenever data, reminder choices or the account change, the on-device alarms are rebuilt.
         // This also runs after a reboot, because the boot receiver starts this process.
