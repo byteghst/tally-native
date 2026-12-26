@@ -552,8 +552,14 @@ private fun SoundSection() {
         }
     }
 
-    SectionLabel("Sound")
+    SectionLabel("Your sounds")
     Panel(color = cs.surfaceContainerLow) {
+        if (PopupSound.custom.isEmpty()) {
+            Text(
+                "No sounds yet. Add an audio file from your phone to use it as the alarm.",
+                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant
+            )
+        }
         PopupSound.options().forEach { o ->
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
