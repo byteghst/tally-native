@@ -2,7 +2,6 @@ package dev.byteghst.tally
 
 import android.app.ActivityManager
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -11,11 +10,8 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,7 +25,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 // ---------------------------------------------------------------------------
-// Updates without leaving the app: download the release APK, then hand it to Android's PackageInstaller.
+// Updates without leaving the app: download the release APK, then open Android's installer.
 // Android itself still shows one confirm screen. UpdateJob looks for new builds while the app is closed.
 // ---------------------------------------------------------------------------
 
@@ -55,7 +51,6 @@ object Updater {
         private set
 
     private lateinit var app: Context
-    private var session = 0
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("tally_update", Context.MODE_PRIVATE)
 
@@ -148,21 +143,12 @@ object Updater {
             return
         }
         needsPermission = false
-        phase = Phase.Installing
-        val apk = file(build)
-        Store.scope.launch {
-            val e = withContext(Dispatchers.IO) { runCatching { commit(apk) }.exceptionOrNull() } ?: return@launch
-            val why = e.message ?: e.javaClass.simpleName
-            if (runCatching { openSystemInstaller(apk) }.isSuccess) {
-                phase = Phase.Ready
-                Toast.makeText(app, "Using the system installer ($why)", Toast.LENGTH_LONG).show()
-            } else {
-                fail("Could not start the installer: $why")
-            }
-        }
+        phase = Phase.Ready
+        runCatching { openSystemInstaller(file(build)) }
+            .onFailure { fail("Could not open the installer: ${it.message ?: it.javaClass.simpleName}") }
     }
 
-    /** Backup route: hand the APK to Android's own install screen. */
+    /** Hand the APK to Android's own install screen. */
     private fun openSystemInstaller(apk: File) {
         val uri = FileProvider.getUriForFile(app, app.packageName + ".share", apk)
         prefs(app).edit().putBoolean("installing", true).apply()
@@ -171,62 +157,6 @@ object Updater {
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         )
-    }
-
-    private fun commit(apk: File) {
-        val installer = app.packageManager.packageInstaller
-        session = 0
-        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        params.setAppPackageName(app.packageName)
-        val id = installer.createSession(params)
-        session = id
-        installer.openSession(id).use { s ->
-            s.openWrite("tally.apk", 0, apk.length()).use { out ->
-                apk.inputStream().use { it.copyTo(out) }
-                s.fsync(out)
-            }
-            // Mutable: the installer adds its status to this intent.
-            val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-            val reply = PendingIntent.getBroadcast(
-                app, id, Intent(app, InstallReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or mutable
-            )
-            prefs(app).edit().putBoolean("installing", true).commit()
-            s.commit(reply.intentSender)
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    fun status(ctx: Context, i: Intent) {
-        val id = i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, 0)
-        if (session != 0 && id != session) return // an older attempt
-        when (val code = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                val confirm = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (inForeground()) {
-                    runCatching { ctx.startActivity(confirm) }
-                } else {
-                    confirmNotice(ctx, confirm)
-                }
-            }
-            PackageInstaller.STATUS_SUCCESS -> Unit
-            PackageInstaller.STATUS_FAILURE_ABORTED -> phase = Phase.Ready // cancelled by the user
-            else -> fail(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "Install failed (code $code).")
-        }
-    }
-
-    /** Android blocks opening the confirm screen from the background, so a notification opens it instead. */
-    private fun confirmNotice(ctx: Context, confirm: Intent) {
-        val open = PendingIntent.getActivity(ctx, 7100, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = androidx.core.app.NotificationCompat.Builder(ctx, Notifier.CH_UPDATES)
-            .setSmallIcon(R.drawable.ic_stat_tally)
-            .setContentTitle("Update ready")
-            .setContentText("Tap to finish installing")
-            .setContentIntent(open)
-            .setAutoCancel(true)
-            .build()
-        runCatching { ctx.getSystemService(NotificationManager::class.java).notify("update", 1, n) }
     }
 
     /** Runs in the new version, right after it replaced the old one. */
@@ -261,8 +191,9 @@ object Updater {
     }
 }
 
+/** Still named in the manifest. Updates no longer use install sessions, so there is nothing to handle. */
 class InstallReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, i: Intent) = Updater.status(ctx, i)
+    override fun onReceive(ctx: Context, i: Intent) = Unit
 }
 
 /** Looks for a new build every few hours and notifies once for each. */
