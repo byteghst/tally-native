@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -119,6 +120,8 @@ object PrayerAlert {
         log(ctx).edit().putBoolean("shown", true).apply()
     }
 
+    fun wasShown(ctx: Context): Boolean = log(ctx).getBoolean("shown", false)
+
     /** What happened to the last popup, for Settings: it tells a late alarm apart from a blocked window. */
     fun lastReport(ctx: Context): String? {
         val l = log(ctx)
@@ -142,19 +145,24 @@ object PrayerAlert {
         if (runCatching { ctx.startActivity(miui) }.isFailure) open(ctx, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
     }
 
-    /** False when notifications, or the prayer channel alone, are switched off or silenced. */
-    fun channelOk(ctx: Context): Boolean {
+    private fun silencedChannel(ctx: Context): String? {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        val channel = nm.getNotificationChannel(Notifier.CH_PRAYER)
-        return nm.areNotificationsEnabled() && (channel == null || channel.importance >= NotificationManager.IMPORTANCE_HIGH)
+        return listOf(Notifier.CH_PRAYER, Notifier.CH_PRAYER_POPUP).firstOrNull { id ->
+            val channel = nm.getNotificationChannel(id)
+            channel != null && channel.importance < NotificationManager.IMPORTANCE_HIGH
+        }
     }
+
+    /** False when notifications, or a prayer channel alone, are switched off or silenced. */
+    fun channelOk(ctx: Context): Boolean =
+        ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled() && silencedChannel(ctx) == null
 
     fun channelSettings(ctx: Context) {
         runCatching {
             ctx.startActivity(
                 Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-                    .putExtra(Settings.EXTRA_CHANNEL_ID, Notifier.CH_PRAYER)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, silencedChannel(ctx) ?: Notifier.CH_PRAYER)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }
@@ -207,6 +215,9 @@ class PrayerAlertActivity : ComponentActivity() {
             return
         }
         PrayerAlert.shown(this)
+        // The volume keys change the alarm volume while the popup is up.
+        volumeControlStream = AudioManager.STREAM_ALARM
+        if (savedInstanceState == null) PopupSound.ring(ref)
         setContent {
             TallyTheme {
                 // Closes by itself so a popup nobody saw does not keep the screen on; the notification stays.
@@ -221,7 +232,17 @@ class PrayerAlertActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        intent.getStringExtra(PrayerAlert.EXTRA_REF)?.let { if (PrayerAlert.window(it) != null) ref = it }
+        intent.getStringExtra(PrayerAlert.EXTRA_REF)?.let {
+            if (PrayerAlert.window(it) != null) {
+                ref = it
+                PopupSound.ring(it)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) PopupSound.stop()
+        super.onDestroy()
     }
 }
 
@@ -274,6 +295,7 @@ private object PrayerOverlay {
             owner = newOwner
             main.postDelayed(autoClose, PrayerAlert.autoCloseMs)
             PrayerAlert.shown(app)
+            PopupSound.ring(ref)
         }.isSuccess
     }
 
@@ -281,6 +303,7 @@ private object PrayerOverlay {
         main.removeCallbacks(autoClose)
         val v = view ?: return
         view = null
+        PopupSound.stop()
         runCatching { v.context.getSystemService(WindowManager::class.java).removeView(v) }
         owner?.destroy()
         owner = null
@@ -439,6 +462,7 @@ private fun PrayerAlertScreen(ref: String, onClose: () -> Unit) {
                     val tapped = System.currentTimeMillis()
                     if (tapped - lastTap >= 600) {
                         lastTap = tapped
+                        PopupSound.stop()
                         step++
                         if (step == 3) {
                             Store.togglePrayer(date, w.prayer)
@@ -469,7 +493,10 @@ private fun PrayerAlertScreen(ref: String, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             TextButton(
-                onClick = { if (step == 1 || step == 2) step = 0 else onClose() },
+                onClick = {
+                    PopupSound.stop()
+                    if (step == 1 || step == 2) step = 0 else onClose()
+                },
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
                 Text(
@@ -480,6 +507,11 @@ private fun PrayerAlertScreen(ref: String, onClose: () -> Unit) {
                     },
                     style = MaterialTheme.typography.titleMedium, color = Color.White
                 )
+            }
+            if (PopupSound.playing != null) {
+                TextButton(onClick = { PopupSound.stop() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Text("অ্যালার্ম থামান", style = MaterialTheme.typography.titleMedium, color = gold)
+                }
             }
         }
     }
