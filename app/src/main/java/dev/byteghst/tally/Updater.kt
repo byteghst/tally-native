@@ -15,9 +15,11 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -149,9 +151,26 @@ object Updater {
         phase = Phase.Installing
         val apk = file(build)
         Store.scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { commit(apk) }.isSuccess }
-            if (!ok) fail("Could not start the installer.")
+            val e = withContext(Dispatchers.IO) { runCatching { commit(apk) }.exceptionOrNull() } ?: return@launch
+            val why = e.message ?: e.javaClass.simpleName
+            if (runCatching { openSystemInstaller(apk) }.isSuccess) {
+                phase = Phase.Ready
+                Toast.makeText(app, "Using the system installer ($why)", Toast.LENGTH_LONG).show()
+            } else {
+                fail("Could not start the installer: $why")
+            }
         }
+    }
+
+    /** Backup route: hand the APK to Android's own install screen. */
+    private fun openSystemInstaller(apk: File) {
+        val uri = FileProvider.getUriForFile(app, app.packageName + ".share", apk)
+        prefs(app).edit().putBoolean("installing", true).apply()
+        app.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
     }
 
     private fun commit(apk: File) {

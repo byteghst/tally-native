@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Share cards are written to cache/share and handed to the share sheet through FileProvider. -->
+<!-- Share cards (cache/share) and downloaded updates (cache/updates), handed out through FileProvider. -->
 <paths>
     <cache-path name="share" path="share/" />
+    <cache-path name="updates" path="updates/" />
 </paths>
