@@ -6,7 +6,7 @@ Offline-first, with its own Supabase project for accounts and data.
 ## Install
 
 Open the [latest release](../../releases/latest) and install the APK. Every build installs over the previous one
-(same signing key, higher version code each run). The app also checks this repo for new builds in Settings.
+(same signing key, higher version code each run). The app checks this repo for new builds in the background, sends a notification, and downloads and installs them itself.
 
 ## What is in it
 
