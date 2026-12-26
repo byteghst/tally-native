@@ -132,7 +132,7 @@ private fun GroupTitle(text: String) {
     )
 }
 
-/** One entry of the Settings menu: round icon, title, the current choice and a chevron. */
+/** One entry of the Settings menu: round icon, title and the current choice. */
 @Composable
 private fun MenuRow(icon: ImageVector, label: String, detail: String, note: String? = null, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -155,9 +155,7 @@ private fun MenuRow(icon: ImageVector, label: String, detail: String, note: Stri
         }
         if (note != null) {
             Text(note, style = MaterialTheme.typography.labelMedium, color = cs.primary)
-            Spacer(Modifier.width(Space.xs))
         }
-        Text("›", style = MaterialTheme.typography.titleLarge, color = cs.onSurfaceVariant)
     }
 }
 
