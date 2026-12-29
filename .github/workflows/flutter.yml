@@ -1,0 +1,43 @@
+name: Flutter preview APK
+on:
+  push:
+    branches: [flutter]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout (SHA-256 repository)
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.extraheader=$AUTH" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Build
+        working-directory: flutter
+        run: |
+          flutter create --platforms=android --org dev.byteghst --project-name tally_flutter .
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          flutter build apk --release --build-number=${{ github.run_number }}
+      - name: Sign and publish
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/k.jks"
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$SIGNER" sign --ks "$RUNNER_TEMP/k.jks" --ks-key-alias tally --ks-pass env:KEYSTORE_PASSWORD --out tally-flutter.apk flutter/build/app/outputs/flutter-apk/app-release.apk
+          gh release delete flutter-preview --yes --cleanup-tag || true
+          gh release create flutter-preview tally-flutter.apk --prerelease --target "$GITHUB_SHA" --title "Flutter preview"
