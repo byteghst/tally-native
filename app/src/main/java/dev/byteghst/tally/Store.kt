@@ -36,6 +36,8 @@ object Store {
 
     var signedIn by mutableStateOf(false)
     var email by mutableStateOf("")
+    var passwordResetMode by mutableStateOf(false)
+    var authNotice by mutableStateOf<String?>(null)
 
     var exams by mutableStateOf<List<Exam>>(emptyList())
         private set
@@ -165,6 +167,8 @@ object Store {
     }
 
     private fun afterAuth() {
+        passwordResetMode = false
+        authNotice = null
         signedIn = true
         email = Api.session?.email ?: ""
         exams = emptyList(); configs = emptyList(); deadlines = emptyList()
@@ -197,6 +201,53 @@ object Store {
         AuthResult(false, friendly(e))
     } catch (e: IOException) {
         AuthResult(false, "No connection. Check your internet and try again.")
+    }
+
+    suspend fun signInWithGoogle(context: Context): AuthResult = try {
+        Api.signInWithGoogle(context)
+        AuthResult(true, null)
+    } catch (e: Exception) {
+        AuthResult(false, e.message ?: "Could not open Google sign-in.")
+    }
+
+    suspend fun sendPasswordReset(address: String): AuthResult = try {
+        Api.sendPasswordReset(address.trim())
+        AuthResult(true, "If an account exists for that email, a password-reset link is on its way.")
+    } catch (e: HttpFail) {
+        AuthResult(false, friendly(e))
+    } catch (e: IOException) {
+        AuthResult(false, "No connection. Check your internet and try again.")
+    }
+
+    suspend fun handleAuthCallback(uri: android.net.Uri) {
+        try {
+            val isReset = Api.handleAuthCallback(uri)
+            if (isReset) {
+                passwordResetMode = true
+                authNotice = "Choose a new password for your account."
+            } else {
+                passwordResetMode = false
+                authNotice = null
+                afterAuth()
+            }
+        } catch (e: Exception) {
+            passwordResetMode = false
+            authNotice = e.message ?: "This authentication link is invalid or has expired."
+        }
+    }
+
+    suspend fun completePasswordReset(password: String): AuthResult = try {
+        Api.updatePassword(password)
+        passwordResetMode = false
+        authNotice = "Your password has been updated. You can now continue using Tally."
+        Api.signOut()
+        signedIn = false
+        email = ""
+        AuthResult(true, authNotice)
+    } catch (e: HttpFail) {
+        AuthResult(false, friendly(e))
+    } catch (e: IOException) {
+        AuthResult(false, e.message ?: "Could not update the password.")
     }
 
     fun signOut() {

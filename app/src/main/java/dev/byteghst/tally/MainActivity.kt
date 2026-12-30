@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 sealed interface Route {
     data class ExamDetail(val id: String) : Route
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
             Quotes.handleIntent(intent)
             Updater.handleIntent(intent)
         }
+        handleAuthIntent(intent)
         setContent {
             val dark = isDark()
             DisposableEffect(dark) {
@@ -118,8 +120,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         Quotes.handleIntent(intent)
         Updater.handleIntent(intent)
+        handleAuthIntent(intent)
+    }
+
+    private fun handleAuthIntent(intent: android.content.Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "dev.byteghst.tally" && uri.host in listOf("auth", "reset")) {
+            Store.scope.launch { Store.handleAuthCallback(uri) }
+        }
     }
 
     override fun onResume() {
@@ -151,7 +162,11 @@ fun Root() {
                     transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(200)) },
                     label = "auth"
                 ) { signedIn ->
-                    if (signedIn) Main() else AuthScreen()
+                    when {
+                        signedIn -> Main()
+                        Store.passwordResetMode -> ResetPasswordScreen()
+                        else -> AuthScreen()
+                    }
                 }
                 ToastHost(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
             }

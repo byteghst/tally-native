@@ -41,12 +41,14 @@ import java.time.ZoneId
 @Composable
 fun AuthScreen() {
     val cs = MaterialTheme.colorScheme
+    val context = androidx.compose.ui.platform.LocalContext.current
     var signUp by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var pw by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf<String?>(null) }
+    var msg by remember { mutableStateOf(Store.authNotice) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Store.authNotice) { if (Store.authNotice != null) msg = Store.authNotice }
 
     Column(
         Modifier.fillMaxSize().background(cs.surface).verticalScroll(rememberScrollState())
@@ -61,20 +63,34 @@ fun AuthScreen() {
         Text("A manual-first exam tracker", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
         Spacer(Modifier.height(28.dp))
         Panel(corner = Radius.xl, padding = Space.m) {
-            ConnectedGroup(listOf("Sign in", "Create account"), if (signUp) 1 else 0, { signUp = it == 1; msg = null })
+            ConnectedGroup(listOf("Sign in", "Create account"), if (signUp) 1 else 0, {
+                signUp = it == 1; msg = null; Store.authNotice = null
+            })
             Spacer(Modifier.height(14.dp))
-            TField(email, { email = it }, "Email", keyboard = androidx.compose.ui.text.input.KeyboardType.Email)
+            TField(email, { email = it; msg = null }, "Email", keyboard = androidx.compose.ui.text.input.KeyboardType.Email)
             Spacer(Modifier.height(10.dp))
-            TField(pw, { pw = it }, "Password", password = true)
-            AnimatedVisibility(visible = msg != null) {
-                Text(
-                    msg.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.error,
-                    modifier = Modifier.padding(top = 10.dp, start = 6.dp)
-                )
+            TField(pw, { pw = it; msg = null }, "Password", password = true)
+            if (!signUp) {
+                TextButton(
+                    onClick = {
+                        if (!email.contains('@')) msg = "Enter your email address first."
+                        else scope.launch {
+                            busy = true
+                            val r = Store.sendPasswordReset(email)
+                            busy = false
+                            msg = r.message
+                        }
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.align(Alignment.End)
+                ) { Text("Forgot password?") }
             }
-            Spacer(Modifier.height(16.dp))
+            AnimatedVisibility(visible = msg != null) {
+                Text(msg.orEmpty(), style = MaterialTheme.typography.bodyMedium,
+                    color = if (msg?.startsWith("If an account") == true || msg?.startsWith("Your password") == true) cs.tertiary else cs.error,
+                    modifier = Modifier.padding(top = 8.dp, start = 6.dp))
+            }
+            Spacer(Modifier.height(12.dp))
             ExpressiveButton(
                 text = if (busy) "Please wait" else if (signUp) "Create account" else "Sign in",
                 enabled = !busy,
@@ -84,8 +100,7 @@ fun AuthScreen() {
                         !email.contains('@') -> msg = "Enter a valid email address"
                         pw.length < 6 -> msg = "Password must be at least 6 characters"
                         else -> scope.launch {
-                            busy = true
-                            msg = null
+                            busy = true; msg = null
                             val r = if (signUp) Store.signUp(email, pw) else Store.signIn(email, pw)
                             busy = false
                             if (!r.ok) msg = r.message
@@ -93,11 +108,85 @@ fun AuthScreen() {
                     }
                 }
             )
-            AnimatedVisibility(visible = busy) {
-                Box(Modifier.fillMaxWidth().padding(top = Space.m), contentAlignment = Alignment.Center) {
-                    LoadingLogo(32.dp)
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalDivider(Modifier.weight(1f), color = cs.outlineVariant)
+                Text("  OR  ", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                HorizontalDivider(Modifier.weight(1f), color = cs.outlineVariant)
+            }
+            Spacer(Modifier.height(16.dp))
+            Surface(
+                onClick = {
+                    scope.launch {
+                        busy = true; msg = null
+                        val r = Store.signInWithGoogle(context)
+                        busy = false
+                        if (!r.ok) msg = r.message
+                    }
+                },
+                enabled = !busy,
+                shape = RoundedCornerShape(18.dp),
+                color = cs.surfaceContainerHigh,
+                contentColor = cs.onSurface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier.fillMaxWidth().height(54.dp)
+            ) {
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text("G", style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = androidx.compose.ui.graphics.Color(0xFF4285F4))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Continue with Google", style = MaterialTheme.typography.labelLarge)
                 }
             }
+            AnimatedVisibility(visible = busy) {
+                Box(Modifier.fillMaxWidth().padding(top = Space.m), contentAlignment = Alignment.Center) { LoadingLogo(32.dp) }
+            }
+        }
+    }
+}
+
+@Composable
+fun ResetPasswordScreen() {
+    val cs = MaterialTheme.colorScheme
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(Store.authNotice) }
+    val scope = rememberCoroutineScope()
+    Column(
+        Modifier.fillMaxSize().background(cs.surface).verticalScroll(rememberScrollState())
+            .statusBarsPadding().navigationBarsPadding().imePadding().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+    ) {
+        TallyLogo(104.dp, animated = true, contentDescription = "Tally")
+        Spacer(Modifier.height(20.dp))
+        Text("Set a new password", style = MaterialTheme.typography.headlineSmall, color = cs.onSurface)
+        Spacer(Modifier.height(8.dp))
+        Text("Choose a strong password to secure your Tally account.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(24.dp))
+        Panel(corner = Radius.xl, padding = Space.m) {
+            TField(password, { password = it; message = null }, "New password", password = true)
+            Spacer(Modifier.height(10.dp))
+            TField(confirm, { confirm = it; message = null }, "Confirm new password", password = true)
+            if (message != null) Text(message.orEmpty(), color = if (message?.startsWith("Your password") == true) cs.tertiary else cs.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
+            Spacer(Modifier.height(16.dp))
+            ExpressiveButton(
+                text = "Update password",
+                onClick = {
+                    when {
+                        password.length < 6 -> message = "Password must be at least 6 characters."
+                        password != confirm -> message = "The passwords do not match."
+                        else -> scope.launch {
+                            busy = true
+                            val result = Store.completePasswordReset(password)
+                            busy = false
+                            message = result.message
+                        }
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (busy) Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) { LoadingLogo(30.dp) }
         }
     }
 }
