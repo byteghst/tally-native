@@ -168,18 +168,23 @@ fun ResetPasswordScreen() {
             TField(confirm, { confirm = it; message = null }, "Confirm new password", password = true)
             if (message != null) Text(message.orEmpty(), color = cs.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
             Spacer(Modifier.height(16.dp))
-            ExpressiveButton("Update password", enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                when {
-                    password.length < 6 -> message = "Password must be at least 6 characters."
-                    password != confirm -> message = "The passwords do not match."
-                    else -> scope.launch {
-                        busy = true
-                        val result = Store.completePasswordReset(password)
-                        busy = false
-                        message = result.message
+            ExpressiveButton(
+                text = "Update password",
+                onClick = {
+                    when {
+                        password.length < 6 -> message = "Password must be at least 6 characters."
+                        password != confirm -> message = "The passwords do not match."
+                        else -> scope.launch {
+                            busy = true
+                            val result = Store.completePasswordReset(password)
+                            busy = false
+                            message = result.message
+                        }
                     }
-                }
-            }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            )
             if (busy) Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.Center) { LoadingLogo(30.dp) }
         }
     }
