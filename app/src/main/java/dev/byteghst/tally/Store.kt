@@ -167,6 +167,8 @@ object Store {
     }
 
     private fun afterAuth() {
+        passwordResetMode = false
+        authNotice = null
         signedIn = true
         email = Api.session?.email ?: ""
         exams = emptyList(); configs = emptyList(); deadlines = emptyList()
