@@ -48,6 +48,7 @@ fun AuthScreen() {
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf(Store.authNotice) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Store.authNotice) { if (Store.authNotice != null) msg = Store.authNotice }
 
     Column(
         Modifier.fillMaxSize().background(cs.surface).verticalScroll(rememberScrollState())
@@ -166,7 +167,7 @@ fun ResetPasswordScreen() {
             TField(password, { password = it; message = null }, "New password", password = true)
             Spacer(Modifier.height(10.dp))
             TField(confirm, { confirm = it; message = null }, "Confirm new password", password = true)
-            if (message != null) Text(message.orEmpty(), color = cs.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
+            if (message != null) Text(message.orEmpty(), color = if (message?.startsWith("Your password") == true) cs.tertiary else cs.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
             Spacer(Modifier.height(16.dp))
             ExpressiveButton(
                 text = "Update password",
