@@ -5,6 +5,7 @@ package dev.byteghst.tally
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -115,7 +116,9 @@ fun AuthScreen() {
                 HorizontalDivider(Modifier.weight(1f), color = cs.outlineVariant)
             }
             Spacer(Modifier.height(16.dp))
-            Surface(
+            GoogleButton(
+                text = "Continue with Google",
+                enabled = !busy,
                 onClick = {
                     scope.launch {
                         busy = true; msg = null
@@ -123,23 +126,59 @@ fun AuthScreen() {
                         busy = false
                         if (!r.ok) msg = r.message
                     }
-                },
-                enabled = !busy,
-                shape = RoundedCornerShape(18.dp),
-                color = cs.surfaceContainerHigh,
-                contentColor = cs.onSurface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, cs.outlineVariant),
-                modifier = Modifier.fillMaxWidth().height(54.dp)
-            ) {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Text("G", style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = androidx.compose.ui.graphics.Color(0xFF4285F4))
-                    Spacer(Modifier.width(12.dp))
-                    Text("Continue with Google", style = MaterialTheme.typography.labelLarge)
                 }
-            }
+            )
             AnimatedVisibility(visible = busy) {
                 Box(Modifier.fillMaxWidth().padding(top = Space.m), contentAlignment = Alignment.Center) { LoadingLogo(32.dp) }
             }
+        }
+    }
+}
+
+/** "Continue with Google" button: official four-colour G, pill shape, springy press, themed for light and dark. */
+@Composable
+private fun GoogleButton(text: String, onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) 0.97f else 1f,
+        spring(dampingRatio = 0.55f, stiffness = 500f), label = "googleScale"
+    )
+    val alpha by animateFloatAsState(if (enabled) 1f else 0.6f, label = "googleAlpha")
+    Surface(
+        onClick = {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        enabled = enabled,
+        interactionSource = source,
+        shape = CircleShape,
+        color = cs.surfaceContainerHighest,
+        contentColor = cs.onSurface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, cs.outline.copy(alpha = 0.5f)),
+        shadowElevation = if (pressed) 0.dp else 1.dp,
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }
+            .semantics { contentDescription = text }
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                painter = androidx.compose.ui.res.painterResource(R.drawable.ic_google_g),
+                contentDescription = null,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                maxLines = 1
+            )
         }
     }
 }
